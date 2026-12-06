@@ -1,0 +1,143 @@
+/// نصوص واجهة مُبصر — عربي (الأساسية) + إنجليزي.
+/// يختار التطبيق اللغة حسب إعدادات المستخدم (الافتراضي: لغة الهاتف).
+class Strings {
+  final String langCode;
+  const Strings(this.langCode);
+
+  bool get isAr => langCode == 'ar';
+
+  String get appName => isAr ? 'مُبصر' : 'MUBSER';
+  String get appSubtitle => isAr
+      ? 'مساعدك الصوتي في الهاتف'
+      : 'Your voice assistant on the phone';
+
+  String get tapToTalk =>
+      isAr ? 'المس الشاشة وتحدث' : 'Tap the screen and speak';
+  String get listening => isAr ? 'أستمع إليك...' : 'Listening...';
+  String get speaking => isAr ? 'أتحدث...' : 'Speaking...';
+  String get iHeard => isAr ? 'سمعت: ' : 'I heard: ';
+  String get didNotHear => isAr
+      ? 'لم أسمعك بوضوح، حاول مرة أخرى'
+      : 'I did not hear you clearly, please try again';
+
+  String get welcome => isAr
+      ? 'أهلاً بك في مُبصر. أنا مساعدك الصوتي. قل: اتصل بفلان، أو افتح واتساب، أو اقرأ رسائل واتساب، أو افتح يوتيوب. أو قل: مساعدة، لتعرف كل ما أستطيع فعله.'
+      : 'Welcome to MUBSER. I am your voice assistant. Say: call someone, open WhatsApp, read WhatsApp messages, or open YouTube. Or say: help, to hear everything I can do.';
+
+  String get help => isAr
+      ? 'أستطيع أن: أتصل بأي شخص من جهات اتصالك، أقرأ لك آخر رسائل واتساب، أفتح أي تطبيق أو موقع، أشغل أو أطفي الواي فاي والبلوتوث والكشاف، أغير لغتي، وأتكلم أسرع أو أبطأ. فقط قل ما تريد.'
+      : 'I can: call anyone from your contacts, read your latest WhatsApp messages, open any app or website, turn Wi-Fi, Bluetooth and the flashlight on or off, change my language, and speak faster or slower. Just say what you want.';
+
+  String get mainMenu => isAr
+      ? 'ماذا تريد أن أفعل؟'
+      : 'What would you like me to do?';
+
+  String get contactsTitle =>
+      isAr ? 'جهات الاتصال' : 'Contacts';
+  String get sayContactName => isAr
+      ? 'قل اسم الشخص الذي تريد الاتصال به'
+      : 'Say the name of the person you want to call';
+  String get noContactFound => isAr
+      ? 'لم أجد هذا الاسم في جهات اتصالك'
+      : 'I could not find that name in your contacts';
+  String get foundContacts => isAr ? 'وجدت: ' : 'I found: ';
+  String get calling => isAr ? 'أتصل بـ ' : 'Calling ';
+  String get chooseContact => isAr
+      ? 'اختر رقماً: '
+      : 'Choose a number: ';
+  String get sayNumberOrName => isAr
+      ? 'قل الرقم أو الاسم'
+      : 'Say the number or the name';
+
+  String get whatsappTitle => isAr ? 'واتساب' : 'WhatsApp';
+  String get noWhatsappMessages => isAr
+      ? 'لا توجد رسائل واتساب جديدة. تأكد من تفعيل قراءة الإشعارات من الإعدادات.'
+      : 'No new WhatsApp messages. Make sure notification reading is enabled in settings.';
+  String get readingWhatsapp => isAr
+      ? 'أقرأ لك آخر رسائل واتساب: '
+      : 'Reading your latest WhatsApp messages: ';
+  String get from => isAr ? 'من ' : 'From ';
+  String get nextMessage => isAr ? 'قل: التالي، للرسالة التالية' : 'Say: next, for the next message';
+  String get openingWhatsapp =>
+      isAr ? 'أفتح واتساب' : 'Opening WhatsApp';
+
+  String get openingApp => isAr ? 'أفتح ' : 'Opening ';
+  String get appNotFound => isAr
+      ? 'لم أجد هذا التطبيق على الهاتف'
+      : 'I could not find this app on the phone';
+  String get openingWebsite => isAr ? 'أفتح الموقع ' : 'Opening website ';
+  String get searchingWeb => isAr ? 'أبحث في الإنترنت عن ' : 'Searching the web for ';
+
+  String get featureOn => isAr ? 'تم تشغيل ' : 'Turned on ';
+  String get featureOff => isAr ? 'تم إيقاف ' : 'Turned off ';
+  String get featureUnsupported => isAr
+      ? 'هذه الخاصية غير متاحة على هذا الهاتف، سأفتح لك الإعدادات بدلاً من ذلك'
+      : 'This feature is not available on this phone, I will open settings instead';
+  String get wifi => isAr ? 'الواي فاي' : 'Wi-Fi';
+  String get bluetooth => isAr ? 'البلوتوث' : 'Bluetooth';
+  String get flashlight => isAr ? 'الكشاف' : 'the flashlight';
+  String get mobileData => isAr ? 'بيانات الهاتف' : 'mobile data';
+  String get volumeUp => isAr ? 'رفعت صوت الهاتف' : 'Volume up';
+  String get volumeDown => isAr ? 'خفضت صوت الهاتف' : 'Volume down';
+
+  String get languageChanged => isAr
+      ? 'تم تغيير اللغة. أهلاً بك في مُبصر.'
+      : 'Language changed. Welcome to MUBSER.';
+  String get chooseLanguage => isAr
+      ? 'اختر اللغة'
+      : 'Choose the language';
+  String get speakingFaster =>
+      isAr ? 'سأتكلم أسرع' : 'I will speak faster';
+  String get speakingSlower =>
+      isAr ? 'سأتكلم أبطأ' : 'I will speak slower';
+
+  String get settingsTitle => isAr ? 'الإعدادات' : 'Settings';
+  String get speechRate => isAr ? 'سرعة الكلام' : 'Speech rate';
+  String get speechPitch => isAr ? 'نبرة الصوت' : 'Voice pitch';
+  String get speechVolume => isAr ? 'مستوى الصوت' : 'Volume';
+  String get triplePressTitle => isAr
+      ? 'الفتح بثلاث ضغطات على زر الصوت'
+      : 'Open with triple volume-up press';
+  String get triplePressOn => isAr
+      ? 'مفعّلة: اضغط زر تعلية الصوت ثلاث مرات بسرعة لفتح مُبصر'
+      : 'Enabled: press volume-up three times quickly to open MUBSER';
+  String get triplePressOff => isAr
+      ? 'غير مفعّلة. فعّل خدمة مُبصر من إعدادات إمكانية الوصول'
+      : 'Not enabled. Enable the MUBSER service in Accessibility settings';
+  String get notificationAccessTitle => isAr
+      ? 'قراءة رسائل واتساب'
+      : 'Read WhatsApp messages';
+  String get notificationAccessOn => isAr
+      ? 'مفعّلة: أستطيع قراءة رسائل واتساب الواردة'
+      : 'Enabled: I can read incoming WhatsApp messages';
+  String get notificationAccessOff => isAr
+      ? 'غير مفعّلة. فعّل وصول مُبصر للإشعارات'
+      : 'Not enabled. Enable MUBSER notification access';
+  String get openSettings => isAr ? 'فتح الإعدادات' : 'Open settings';
+
+  String get appsTitle => isAr ? 'التطبيقات والإنترنت' : 'Apps and web';
+  String get sayAppName => isAr
+      ? 'قل اسم التطبيق أو الموقع الذي تريد فتحه'
+      : 'Say the name of the app or website you want to open';
+
+  String get didNotUnderstand => isAr
+      ? 'لم أفهم، قل: مساعدة، لتعرف ما أستطيع فعله'
+      : 'I did not understand, say: help, to hear what I can do';
+  String get homeTitle => isAr ? 'الرئيسية' : 'Home';
+  String get call => isAr ? 'اتصال' : 'Call';
+  String get apps => isAr ? 'تطبيقات' : 'Apps';
+  String get web => isAr ? 'إنترنت' : 'Web';
+  String get settings => isAr ? 'إعدادات' : 'Settings';
+
+  String timeIs(DateTime t) {
+    final h = t.hour;
+    final m = t.minute.toString().padLeft(2, '0');
+    return isAr ? 'الساعة الآن $h:$m' : 'The time is $h:$m';
+  }
+
+  String dateIs(DateTime t) {
+    return isAr
+        ? 'اليوم ${t.day} / ${t.month} / ${t.year}'
+        : 'Today is ${t.day}/${t.month}/${t.year}';
+  }
+}

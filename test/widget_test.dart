@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mubser/main.dart';
+import 'package:mubser/services/app_controller.dart';
+import 'package:mubser/services/contacts_service.dart';
+import 'package:mubser/services/settings_service.dart';
+import 'package:mubser/services/voice_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// في بيئة الاختبار لا توجد منصة حقيقية، واستدعاء قناة منصة بلا معالج
+/// وهمي لا يعود أبداً (fake async) — لذلك نركّب معالجات وهمية للقنوات
+/// التي يستخدمها التطبيق أثناء التهيئة.
+void _installChannelMocks() {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  // الأذونات: رفض الكل
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('flutter.baseflow.com/permissions/methods'),
+    (call) async => <int, int>{},
+  );
+  // النطق: لا شيء
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('flutter_tts'),
+    (call) async => null,
+  );
+  // التعرف على الكلام: غير متاح
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('plugin.csdcorp.com/speech_to_text'),
+    (call) async {
+      if (call.method == 'initialize') return false;
+      return null;
+    },
+  );
+  // جهات الاتصال: الإذن مرفوض
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('github.com/QuisApp/flutter_contacts'),
+    (call) async {
+      if (call.method == 'requestPermission') return false;
+      return null;
+    },
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('MUBSER يفتح ويعرض شاشة التحميل ثم الرئيسية', (
+    WidgetTester tester,
+  ) async {
+    _installChannelMocks();
+    // لغة عربية ثابتة للاختبار (لغة بيئة الاختبار إنجليزية افتراضياً)
+    SharedPreferences.setMockInitialValues({'language_code': 'ar'});
+    final settings = SettingsService();
+    await settings.load();
+    final controller = AppController(
+      settings: settings,
+      voice: VoiceService(settings),
+      contacts: ContactsService(),
+    );
+
+    await tester.pumpWidget(MubserApp(controller: controller));
+    // شاشة التحميل تحمل اسم التطبيق
+    expect(find.text('مُبصر'), findsOneWidget);
+
+    // بعد اكتمال التهيئة تظهر الشاشة الرئيسية بزر التحدث
+    // (بدون pumpAndSettle لأن مؤشر التحميل متحرك باستمرار)
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('مُبصر'), findsWidgets);
+    expect(find.byIcon(Icons.mic), findsOneWidget);
+  });
+}

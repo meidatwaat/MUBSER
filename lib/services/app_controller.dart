@@ -1,0 +1,363 @@
+import 'package:flutter/foundation.dart';
+
+import '../l10n/strings.dart';
+import 'command_parser.dart';
+import 'contacts_service.dart';
+import 'phone_service.dart';
+import 'settings_service.dart';
+import 'voice_service.dart';
+import 'whatsapp_service.dart';
+
+/// عقل مُبصر: يستقبل الكلام المسموع، يفهمه، ينفذه، ويرد صوتياً.
+/// الشاشات تعرض الحالة فقط؛ كل المنطق هنا.
+class AppController extends ChangeNotifier {
+  final SettingsService settings;
+  final VoiceService voice;
+  final ContactsService contacts;
+
+  AppController({
+    required this.settings,
+    required this.voice,
+    required this.contacts,
+  });
+
+  Strings get s => Strings(settings.languageCode);
+
+  String status = '';
+  String heardText = '';
+  bool isListening = false;
+  bool isSpeaking = false;
+  bool voiceLoopRunning = false;
+
+  List<VoiceContact> lastMatches = [];
+  List<WhatsappMessage> lastWhatsapp = [];
+  int whatsappIndex = 0;
+
+  String? _lastSpoken;
+
+  Future<void> init() async {
+    await voice.init();
+    await contacts.load();
+  }
+
+  void _setStatus(String text) {
+    status = text;
+    notifyListeners();
+  }
+
+  Future<void> speak(String text) async {
+    _lastSpoken = text;
+    isSpeaking = true;
+    notifyListeners();
+    _setStatus(text);
+    await voice.speak(text);
+    isSpeaking = false;
+    notifyListeners();
+  }
+
+  /// حلقة الاستماع المستمرة في الشاشة الرئيسية:
+  /// اسأل -> استمع -> نفّذ -> كرر. تتوقف عند [stopVoiceLoop].
+  Future<void> startVoiceLoop() async {
+    if (voiceLoopRunning) return;
+    voiceLoopRunning = true;
+    await speak(s.welcome);
+    while (voiceLoopRunning) {
+      await speak(s.mainMenu);
+      final heard = await _listenOnce();
+      if (!voiceLoopRunning) break;
+      if (heard == null || heard.trim().isEmpty) {
+        await speak(s.didNotHear);
+        continue;
+      }
+      await handleCommand(heard);
+    }
+  }
+
+  Future<void> stopVoiceLoop() async {
+    voiceLoopRunning = false;
+    await voice.stopListening();
+    await voice.stopSpeaking();
+  }
+
+  /// استماع لمرة واحدة مع تحديث الحالة على الشاشة.
+  Future<String?> _listenOnce() async {
+    isListening = true;
+    _setStatus(s.listening);
+    notifyListeners();
+    final heard = await voice.listenOnce();
+    isListening = false;
+    if (heard != null && heard.trim().isNotEmpty) {
+      heardText = heard;
+      _setStatus('${s.iHeard}$heard');
+    }
+    notifyListeners();
+    return heard;
+  }
+
+  /// استماع لمرة واحدة من زر (خارج الحلقة).
+  Future<String?> listenOncePublic() => _listenOnce();
+
+  /// تنفيذ أمر صوتي بعد فهمه.
+  Future<void> handleCommand(String text) async {
+    final cmd = CommandParser.parse(text);
+    switch (cmd.intent) {
+      case Intent.help:
+        await speak(s.help);
+        break;
+      case Intent.repeat:
+        if (_lastSpoken != null) await speak(_lastSpoken!);
+        break;
+      case Intent.goHome:
+        // الشاشة الرئيسية هي المكان الحالي غالباً؛ نكتفي بالرد.
+        await speak(s.mainMenu);
+        break;
+      case Intent.time:
+        await speak(s.timeIs(DateTime.now()));
+        break;
+      case Intent.date:
+        await speak(s.dateIs(DateTime.now()));
+        break;
+      case Intent.changeLanguage:
+        await _changeLanguage(cmd.langCode);
+        break;
+      case Intent.setRate:
+        await _setRate(cmd.arg == 'faster');
+        break;
+      case Intent.callContact:
+        await callContactByName(cmd.arg ?? '');
+        break;
+      case Intent.listContacts:
+        await _listContactsVoice();
+        break;
+      case Intent.readWhatsapp:
+        await readWhatsappAloud();
+        break;
+      case Intent.openWhatsapp:
+        await speak(s.openingWhatsapp);
+        await WhatsappService.openWhatsApp();
+        break;
+      case Intent.openApp:
+        await _openApp(cmd.arg ?? '');
+        break;
+      case Intent.openWebsite:
+        await _openWebsite(cmd.arg ?? '');
+        break;
+      case Intent.searchWeb:
+        await speak('${s.searchingWeb}${cmd.arg ?? ''}');
+        await PhoneService.webSearch(cmd.arg ?? '');
+        break;
+      case Intent.toggleFeature:
+        await _toggleFeature(cmd);
+        break;
+      case Intent.openSettings:
+        // تفتح شاشة الإعدادات من الواجهة؛ هنا نرد صوتياً فقط.
+        await speak(s.settingsTitle);
+        break;
+      case Intent.unknown:
+        await speak(s.didNotUnderstand);
+        break;
+    }
+  }
+
+  // ---------- الاتصال ----------
+
+  Future<void> callContactByName(String name) async {
+    if (!contacts.isLoaded) await contacts.load();
+    final matches = contacts.findByName(name);
+    lastMatches = matches;
+    notifyListeners();
+    if (matches.isEmpty) {
+      await speak(s.noContactFound);
+      return;
+    }
+    if (matches.length == 1) {
+      await speak('${s.calling}${matches.first.name}');
+      await PhoneService.makeCall(matches.first.phone);
+      return;
+    }
+    // عدة نتائج: اقرأها واطلب الاختيار بالرقم أو الاسم
+    final buf = StringBuffer(s.foundContacts);
+    for (var i = 0; i < matches.length; i++) {
+      buf.write('${i + 1}: ${matches[i].name}. ');
+    }
+    buf.write(s.sayNumberOrName);
+    await speak(buf.toString());
+    final choice = await _listenOnce();
+    if (choice == null) return;
+    final picked = _pickFromMatches(choice, matches);
+    if (picked != null) {
+      await speak('${s.calling}${picked.name}');
+      await PhoneService.makeCall(picked.phone);
+    } else {
+      await speak(s.noContactFound);
+    }
+  }
+
+  VoiceContact? _pickFromMatches(String choice, List<VoiceContact> matches) {
+    final n = choice.trim();
+    final num = int.tryParse(n);
+    if (num != null && num >= 1 && num <= matches.length) {
+      return matches[num - 1];
+    }
+    final byName = contacts.findByName(n);
+    if (byName.isNotEmpty) return byName.first;
+    return null;
+  }
+
+  Future<void> _listContactsVoice() async {
+    if (!contacts.isLoaded) await contacts.load();
+    if (contacts.all.isEmpty) {
+      await speak(s.noContactFound);
+      return;
+    }
+    final names = contacts.all.take(10).map((c) => c.name).join('، ');
+    await speak('${s.contactsTitle}: $names. ${s.sayContactName}');
+    final heard = await _listenOnce();
+    if (heard != null && heard.trim().isNotEmpty) {
+      await callContactByName(heard);
+    }
+  }
+
+  // ---------- واتساب ----------
+
+  Future<void> readWhatsappAloud() async {
+    final msgs = await WhatsappService.recentMessages();
+    lastWhatsapp = msgs;
+    whatsappIndex = 0;
+    notifyListeners();
+    if (msgs.isEmpty) {
+      await speak(s.noWhatsappMessages);
+      return;
+    }
+    await speak(s.readingWhatsapp);
+    await _speakWhatsappAt(0);
+  }
+
+  Future<void> _speakWhatsappAt(int i) async {
+    if (i < 0 || i >= lastWhatsapp.length) return;
+    whatsappIndex = i;
+    notifyListeners();
+    final m = lastWhatsapp[i];
+    await speak('${s.from}${m.sender}: ${m.text}');
+  }
+
+  Future<void> nextWhatsapp() async {
+    if (whatsappIndex + 1 < lastWhatsapp.length) {
+      await _speakWhatsappAt(whatsappIndex + 1);
+    } else {
+      await speak(s.noWhatsappMessages);
+    }
+  }
+
+  // ---------- التطبيقات والإنترنت ----------
+
+  Future<void> _openApp(String target) async {
+    final key = target.toLowerCase().trim();
+    final known = knownApps[key];
+    await speak('${s.openingApp}$target');
+    var ok = false;
+    if (known != null) {
+      ok = await PhoneService.launchAppByPackage(known.androidPackage);
+      if (!ok && known.urlScheme != null) {
+        ok = await PhoneService.openUrl(known.urlScheme!);
+      }
+    } else {
+      ok = await PhoneService.launchAppByLabel(target);
+    }
+    if (!ok) await speak(s.appNotFound);
+  }
+
+  Future<void> _openWebsite(String target) async {
+    final key = target.toLowerCase().trim();
+    final known = knownApps[key];
+    if (known != null && known.urlScheme != null) {
+      await speak('${s.openingApp}$target');
+      await PhoneService.openUrl(known.urlScheme!);
+      return;
+    }
+    // أي اسم آخر: اعتبره بحثاً في جوجل
+    await speak('${s.searchingWeb}$target');
+    await PhoneService.webSearch(target);
+  }
+
+  // ---------- الميزات ----------
+
+  Future<void> _toggleFeature(ParsedCommand cmd) async {
+    final feature = CommandParser.featureFromArg(cmd.arg);
+    if (feature == null) {
+      await speak(s.didNotUnderstand);
+      return;
+    }
+    switch (feature) {
+      case Feature.volumeUp:
+        await PhoneService.adjustVolume(up: true);
+        await speak(s.volumeUp);
+        return;
+      case Feature.volumeDown:
+        await PhoneService.adjustVolume(up: false);
+        await speak(s.volumeDown);
+        return;
+      case Feature.wifi:
+        final enable = cmd.enable ?? true;
+        final ok = await PhoneService.setWifi(enable);
+        if (ok) {
+          await speak((enable ? s.featureOn : s.featureOff) + s.wifi);
+        } else {
+          await speak(s.featureUnsupported);
+          await PhoneService.openWifiSettings();
+        }
+        return;
+      case Feature.bluetooth:
+        final enable = cmd.enable ?? true;
+        final ok = await PhoneService.setBluetooth(enable);
+        if (ok) {
+          await speak((enable ? s.featureOn : s.featureOff) + s.bluetooth);
+        } else {
+          await speak(s.featureUnsupported);
+          await PhoneService.openBluetoothSettings();
+        }
+        return;
+      case Feature.flashlight:
+        final enable = cmd.enable ?? true;
+        final ok = await PhoneService.setFlashlight(enable);
+        if (ok) {
+          await speak((enable ? s.featureOn : s.featureOff) + s.flashlight);
+        } else {
+          await speak(s.featureUnsupported);
+        }
+        return;
+      case Feature.mobileData:
+        await speak(s.featureUnsupported);
+        return;
+    }
+  }
+
+  // ---------- اللغة وسرعة الكلام ----------
+
+  Future<void> _changeLanguage(String? code) async {
+    if (code == null) {
+      await speak(s.chooseLanguage);
+      final heard = await _listenOnce();
+      if (heard == null) return;
+      final cmd = CommandParser.parse('غير اللغة $heard');
+      if (cmd.langCode == null) {
+        await speak(s.didNotUnderstand);
+        return;
+      }
+      code = cmd.langCode;
+    }
+    await settings.setLanguage(code!);
+    await voice.applyLanguage();
+    notifyListeners();
+    await speak(s.languageChanged);
+  }
+
+  Future<void> _setRate(bool faster) async {
+    final next = faster
+        ? (settings.speechRate + 0.15).clamp(0.3, 1.0)
+        : (settings.speechRate - 0.15).clamp(0.3, 1.0);
+    await settings.setSpeechRate(next);
+    await voice.applyRate();
+    await speak(faster ? s.speakingFaster : s.speakingSlower);
+  }
+}

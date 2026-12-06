@@ -1,0 +1,34 @@
+name: mubser
+description: "مُبصر (MUBSER) — مساعد صوتي للمكفوفين لاستخدام الهاتف: اتصال، واتساب، تصفح، فتح التطبيقات والتحكم في خصائص الهاتف بالصوت"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # الصوت: نطق (TTS) والتعرف على الكلام (STT)
+  flutter_tts: ^4.2.0
+  speech_to_text: ^7.0.0
+
+  # فتح الروابط والاتصال والتطبيقات
+  url_launcher: ^6.3.1
+
+  # الأذونات وجهات الاتصال
+  permission_handler: ^11.3.1
+  flutter_contacts: ^1.1.9
+
+  # حفظ إعدادات التطبيق
+  shared_preferences: ^2.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
