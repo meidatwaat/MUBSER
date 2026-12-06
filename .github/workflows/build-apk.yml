@@ -1,0 +1,34 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - run: flutter pub get
+      - run: flutter build apk --debug
+
+      - run: cp build/app/outputs/flutter-apk/app-debug.apk MUBSER.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: MUBSER v1.0
+          body: "APK جاهز للتثبيت على أندرويد — حمّل ملف MUBSER.apk وثبّته على هاتفك."
+          files: MUBSER.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
