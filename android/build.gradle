@@ -5,6 +5,28 @@ allprojects {
     }
 }
 
+// Fix for the GitHub Actions build failure (v5):
+// speech_to_text 7.4.0 sets `compileSdk = flutter.compileSdkVersion` in its own
+// build.gradle, but that value is null inside the plugin project, so the build
+// crashes while configuring ':speech_to_text' with
+// "compileSdkVersion is not specified" (Cannot invoke substring() on null object).
+// The v4 fix (afterEvaluate) runs too late: the check that reads the value runs
+// during configuration, before afterEvaluate. So define the `flutter` values
+// HERE, before any plugin build script is evaluated. This runs during the root
+// project evaluation, i.e. before every subproject script.
+// The :app project is excluded: it gets its real `flutter` extension from the
+// Flutter Gradle plugin.
+subprojects { sub ->
+    if (sub.name != "app") {
+        sub.ext.flutter = [
+            compileSdkVersion: 34,
+            minSdkVersion    : 21,
+            targetSdkVersion : 34,
+            ndkVersion       : "23.1.7779620"
+        ]
+    }
+}
+
 rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
@@ -13,14 +35,8 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Fix for the GitHub Actions build failure:
-// speech_to_text 7.4.0 sets `compileSdk = flutter.compileSdkVersion` in its own
-// build.gradle, but that value is null inside the plugin project, so the Flutter
-// Gradle plugin crashes while configuring ':speech_to_text' with
-// "compileSdkVersion is not specified" (Cannot invoke substring() on null object).
-// Force a concrete SDK here. This afterEvaluate action is registered during the
-// root project evaluation, so it runs before the Flutter plugin's own check reads
-// the value. All other plugins in this project hardcode their compileSdk already.
+// Second layer (kept from v4): force compileSdk 34 on every subproject
+// after it is evaluated, in case any plugin still ends up without one.
 subprojects {
     afterEvaluate { project ->
         if (project.hasProperty("android")) {
