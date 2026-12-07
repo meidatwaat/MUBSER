@@ -12,7 +12,12 @@ dependencies:
   cupertino_icons: ^1.0.8
 
   # الصوت: نطق (TTS) والتعرف على الكلام (STT)
-  flutter_tts: ^4.2.0
+  # Pinned to exactly 4.2.0 (no caret): 4.2.5 is built with Kotlin 2.2.20,
+  # which the project's Kotlin 1.8.22 compiler cannot read
+  # ("binary version of its metadata is 2.2.0, expected version is 1.8.0").
+  # 4.2.0 is the newest version still built with Kotlin 1.9.10 (compileSdk 34,
+  # minSdk 21) and has the same Dart API the app uses.
+  flutter_tts: 4.2.0
   speech_to_text: ^7.0.0
 
   # فتح الروابط والاتصال والتطبيقات
