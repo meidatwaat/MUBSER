@@ -5,7 +5,7 @@ allprojects {
     }
 }
 
-// Fix for the GitHub Actions build failure (v5):
+// Fix for the GitHub Actions build failure (v6/v7):
 // speech_to_text 7.4.0 sets `compileSdk = flutter.compileSdkVersion` in its own
 // build.gradle, but that value is null inside the plugin project, so the build
 // crashes while configuring ':speech_to_text' with
@@ -16,6 +16,12 @@ allprojects {
 // project evaluation, i.e. before every subproject script.
 // The :app project is excluded: it gets its real `flutter` extension from the
 // Flutter Gradle plugin.
+// NOTE (v7): do NOT add an afterEvaluate block here. The standard Flutter
+// template line `evaluationDependsOn(":app")` below makes :app evaluate before
+// the afterEvaluate registration reaches it, and Gradle then fails the whole
+// build with "Cannot run Project.afterEvaluate(Closure) when the project is
+// already evaluated" (android/build.gradle line 41, build of 2026-12-07 18:06).
+// The ext.flutter definition above is the only fix needed.
 subprojects { sub ->
     if (sub.name != "app") {
         sub.ext.flutter = [
@@ -33,16 +39,6 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
-}
-
-// Second layer (kept from v4): force compileSdk 34 on every subproject
-// after it is evaluated, in case any plugin still ends up without one.
-subprojects {
-    afterEvaluate { project ->
-        if (project.hasProperty("android")) {
-            project.android.compileSdk = 34
-        }
-    }
 }
 
 tasks.register("clean", Delete) {
