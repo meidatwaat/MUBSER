@@ -13,6 +13,22 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Fix for the GitHub Actions build failure:
+// speech_to_text 7.4.0 sets `compileSdk = flutter.compileSdkVersion` in its own
+// build.gradle, but that value is null inside the plugin project, so the Flutter
+// Gradle plugin crashes while configuring ':speech_to_text' with
+// "compileSdkVersion is not specified" (Cannot invoke substring() on null object).
+// Force a concrete SDK here. This afterEvaluate action is registered during the
+// root project evaluation, so it runs before the Flutter plugin's own check reads
+// the value. All other plugins in this project hardcode their compileSdk already.
+subprojects {
+    afterEvaluate { project ->
+        if (project.hasProperty("android")) {
+            project.android.compileSdk = 34
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
