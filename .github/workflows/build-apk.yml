@@ -19,13 +19,18 @@ jobs:
           flutter-version: '3.24.5'
           channel: 'stable'
 
+      # Gradle 8.3 (used by Flutter 3.24) does not run on Java 21,
+      # which is the default JDK on GitHub's ubuntu-latest runner.
+      # Force JDK 17 before building.
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - run: flutter pub get
-      - run: flutter build apk --debug
+
+      - name: Build APK
+        run: flutter build apk --debug --stacktrace 2>&1 | tee build-error.log; test ${PIPESTATUS[0]} -eq 0
 
       - run: cp build/app/outputs/flutter-apk/app-debug.apk MUBSER.apk
 
@@ -37,3 +42,15 @@ jobs:
           files: MUBSER.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # If the build fails, save its log into the repo so the exact error
+      # can be read without opening the Actions page (no screenshot needed).
+      # Pushes made with GITHUB_TOKEN do not trigger a new workflow run.
+      - name: Save build log on failure
+        if: failure()
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add build-error.log
+          git commit -m "Save failed build log [skip ci]" || exit 0
+          git push || exit 0
