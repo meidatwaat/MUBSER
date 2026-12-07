@@ -1,0 +1,46 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// Fix for the GitHub Actions build failure (v6/v7):
+// speech_to_text 7.4.0 sets `compileSdk = flutter.compileSdkVersion` in its own
+// build.gradle, but that value is null inside the plugin project, so the build
+// crashes while configuring ':speech_to_text' with
+// "compileSdkVersion is not specified" (Cannot invoke substring() on null object).
+// The v4 fix (afterEvaluate) runs too late: the check that reads the value runs
+// during configuration, before afterEvaluate. So define the `flutter` values
+// HERE, before any plugin build script is evaluated. This runs during the root
+// project evaluation, i.e. before every subproject script.
+// The :app project is excluded: it gets its real `flutter` extension from the
+// Flutter Gradle plugin.
+// NOTE (v7): do NOT add an afterEvaluate block here. The standard Flutter
+// template line `evaluationDependsOn(":app")` below makes :app evaluate before
+// the afterEvaluate registration reaches it, and Gradle then fails the whole
+// build with "Cannot run Project.afterEvaluate(Closure) when the project is
+// already evaluated" (android/build.gradle line 41, build of 2026-12-07 18:06).
+// The ext.flutter definition above is the only fix needed.
+subprojects { sub ->
+    if (sub.name != "app") {
+        sub.ext.flutter = [
+            compileSdkVersion: 34,
+            minSdkVersion    : 21,
+            targetSdkVersion : 34,
+            ndkVersion       : "23.1.7779620"
+        ]
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
