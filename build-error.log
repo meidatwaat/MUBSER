@@ -16,6 +16,6 @@ A problem occurred evaluating root project 'android'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 1m 27s
-Running Gradle task 'assembleDebug'...                             90.2s
+BUILD FAILED in 1m 53s
+Running Gradle task 'assembleDebug'...                            115.3s
 Gradle task assembleDebug failed with exit code 1
