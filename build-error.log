@@ -1,3 +1,21 @@
-Could not find an option named "stacktrace".
 
-Run 'flutter -h' (or 'flutter <command> -h') for available flutter commands and options.
+Running Gradle task 'assembleDebug'...                          
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Build file '/home/runner/work/MUBSER/MUBSER/android/build.gradle' line: 41
+
+* What went wrong:
+A problem occurred evaluating root project 'android'.
+> Cannot run Project.afterEvaluate(Closure) when the project is already evaluated.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 27s
+Running Gradle task 'assembleDebug'...                             90.2s
+Gradle task assembleDebug failed with exit code 1
