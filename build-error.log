@@ -1,14 +1,39 @@
 
 Running Gradle task 'assembleDebug'...                          
+Warning: The plugin flutter_tts requires Android SDK version 36 or higher.
+For more information about build configuration, see https://flutter.dev/to/review-gradle-config.
+Your project is configured to compile against Android SDK 34, but the following plugin(s) require to be compiled against a higher Android SDK version:
+- flutter_tts compiles against Android SDK 36
+Fix this issue by compiling against the highest Android SDK version (they are backward compatible).
+Add the following to /home/runner/work/MUBSER/MUBSER/android/app/build.gradle:
+
+    android {
+        compileSdk = 36
+        ...
+    }
+
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+Checking the license for package Android SDK Build-Tools 33.0.1 in /usr/local/lib/android/sdk/licenses
+License for package Android SDK Build-Tools 33.0.1 accepted.
+Preparing "Install Android SDK Build-Tools 33.0.1 v.33.0.1".
+"Install Android SDK Build-Tools 33.0.1 v.33.0.1" ready.
+Installing Android SDK Build-Tools 33.0.1 in /usr/local/lib/android/sdk/build-tools/33.0.1
+"Install Android SDK Build-Tools 33.0.1 v.33.0.1" complete.
+"Install Android SDK Build-Tools 33.0.1 v.33.0.1" finished.
+/home/runner/work/MUBSER/MUBSER/android/app/src/debug/AndroidManifest.xml Error:
+	uses-sdk:minSdkVersion 21 cannot be smaller than version 24 declared in library [:flutter_tts] /home/runner/work/MUBSER/MUBSER/build/flutter_tts/intermediates/merged_manifest/debug/AndroidManifest.xml as the library might be using APIs not available in 21
+	Suggestion: use a compatible library with a minSdk of at most 21,
+		or increase this project's minSdk version to at least 24,
+		or use tools:overrideLibrary="com.eyedeadevelopment.fluttertts" to force usage (may lead to runtime failures)
 
 FAILURE: Build failed with an exception.
 
-* Where:
-Build file '/home/runner/work/MUBSER/MUBSER/android/build.gradle' line: 41
-
 * What went wrong:
-A problem occurred evaluating root project 'android'.
-> Cannot run Project.afterEvaluate(Closure) when the project is already evaluated.
+Execution failed for task ':app:processDebugMainManifest'.
+> Manifest merger failed : uses-sdk:minSdkVersion 21 cannot be smaller than version 24 declared in library [:flutter_tts] /home/runner/work/MUBSER/MUBSER/build/flutter_tts/intermediates/merged_manifest/debug/AndroidManifest.xml as the library might be using APIs not available in 21
+  	Suggestion: use a compatible library with a minSdk of at most 21,
+  		or increase this project's minSdk version to at least 24,
+  		or use tools:overrideLibrary="com.eyedeadevelopment.fluttertts" to force usage (may lead to runtime failures)
 
 * Try:
 > Run with --stacktrace option to get the stack trace.
@@ -16,6 +41,22 @@ A problem occurred evaluating root project 'android'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 1m 53s
-Running Gradle task 'assembleDebug'...                            115.3s
+BUILD FAILED in 2m 30s
+Running Gradle task 'assembleDebug'...                            151.0s
+
+┌─ Flutter Fix ─────────────────────────────────────────────────────────────────────────────────┐
+│ The plugin flutter_tts requires a higher Android SDK version.                                 │
+│ Fix this issue by adding the following to the file                                            │
+│ /home/runner/work/MUBSER/MUBSER/android/app/build.gradle:                                     │
+│ android {                                                                                     │
+│   defaultConfig {                                                                             │
+│     minSdkVersion 24                                                                          │
+│   }                                                                                           │
+│ }                                                                                             │
+│                                                                                               │
+│ Following this change, your app will not be available to users running Android SDKs below 24. │
+│ Consider searching for a version of this plugin that supports these lower versions of the     │
+│ Android SDK instead.                                                                          │
+│ For more information, see: https://flutter.dev/to/review-gradle-config                        │
+└───────────────────────────────────────────────────────────────────────────────────────────────┘
 Gradle task assembleDebug failed with exit code 1
