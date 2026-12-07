@@ -19,6 +19,11 @@ jobs:
           flutter-version: '3.24.5'
           channel: 'stable'
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - run: flutter pub get
       - run: flutter build apk --debug
 
