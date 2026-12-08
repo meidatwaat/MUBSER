@@ -5,6 +5,7 @@ import 'command_parser.dart';
 import 'contacts_service.dart';
 import 'phone_service.dart';
 import 'settings_service.dart';
+import 'update_service.dart';
 import 'voice_service.dart';
 import 'whatsapp_service.dart';
 
@@ -14,12 +15,14 @@ class AppController extends ChangeNotifier {
   final SettingsService settings;
   final VoiceService voice;
   final ContactsService contacts;
+  final UpdateService updateService;
 
   AppController({
     required this.settings,
     required this.voice,
     required this.contacts,
-  });
+    UpdateService? updateService,
+  }) : updateService = updateService ?? UpdateService();
 
   Strings get s => Strings(settings.languageCode);
 
@@ -34,6 +37,45 @@ class AppController extends ChangeNotifier {
   int whatsappIndex = 0;
 
   String? _lastSpoken;
+  bool _updateRunning = false;
+
+  /// فحص التحديث عند فتح التطبيق (صامت: لا يقول شيئاً إن لم يوجد تحديث
+  /// أو تعذر الفحص). يُستدعى دون انتظار من main حتى لا يؤخر فتح التطبيق.
+  Future<void> checkForUpdateOnLaunch() async {
+    await _runUpdateFlow(silent: true);
+  }
+
+  /// فحص التحديث بأمر صوتي ("حدث التطبيق") — يرد دائماً بالنتيجة.
+  Future<void> checkForUpdateManual() async {
+    await _runUpdateFlow(silent: false);
+  }
+
+  Future<void> _runUpdateFlow({required bool silent}) async {
+    if (_updateRunning) return;
+    _updateRunning = true;
+    try {
+      final check = await updateService.checkForUpdate();
+      if (check.error) {
+        if (!silent) await speak(s.updateCheckFailed);
+        return;
+      }
+      final info = check.info;
+      if (info == null) {
+        if (!silent) await speak(s.noUpdateAvailable);
+        return;
+      }
+      if (!await updateService.canInstallPackages()) {
+        await speak(s.allowInstallUnknown);
+        await updateService.openInstallSettings();
+        return;
+      }
+      await speak(s.updateAvailable);
+      final ok = await updateService.downloadAndInstall(info.apkUrl);
+      if (!ok) await speak(s.updateDownloadFailed);
+    } finally {
+      _updateRunning = false;
+    }
+  }
 
   Future<void> init() async {
     await voice.init();
@@ -60,6 +102,17 @@ class AppController extends ChangeNotifier {
   Future<void> startVoiceLoop() async {
     if (voiceLoopRunning) return;
     voiceLoopRunning = true;
+    // الميكروفون والتعرف على الكلام قبل أي كلام — وإلا يدور في "لم أسمعك"
+    if (!await voice.ensureMicPermission()) {
+      await speak(s.micDenied);
+      voiceLoopRunning = false;
+      return;
+    }
+    if (!voice.sttAvailable) {
+      await speak(s.sttUnavailable);
+      voiceLoopRunning = false;
+      return;
+    }
     await speak(s.welcome);
     while (voiceLoopRunning) {
       await speak(s.mainMenu);
@@ -122,6 +175,9 @@ class AppController extends ChangeNotifier {
         break;
       case Intent.setRate:
         await _setRate(cmd.arg == 'faster');
+        break;
+      case Intent.checkUpdate:
+        await checkForUpdateManual();
         break;
       case Intent.callContact:
         await callContactByName(cmd.arg ?? '');

@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mubser/main.dart';
 import 'package:mubser/services/app_controller.dart';
 import 'package:mubser/services/contacts_service.dart';
 import 'package:mubser/services/settings_service.dart';
+import 'package:mubser/services/update_service.dart';
 import 'package:mubser/services/voice_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// عميل HTTP وهمي يفشل فوراً: فحص التحديث عند الفتح يجب ألا يلمس الشبكة
+/// الحقيقية في الاختبارات.
+class _FailingHttpClient extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    throw http.ClientException('no network in tests');
+  }
+}
 
 /// في بيئة الاختبار لا توجد منصة حقيقية، واستدعاء قناة منصة بلا معالج
 /// وهمي لا يعود أبداً (fake async) — لذلك نركّب معالجات وهمية للقنوات
@@ -58,6 +69,7 @@ void main() {
       settings: settings,
       voice: VoiceService(settings),
       contacts: ContactsService(),
+      updateService: UpdateService(httpClient: _FailingHttpClient()),
     );
 
     await tester.pumpWidget(MubserApp(controller: controller));

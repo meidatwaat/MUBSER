@@ -33,6 +33,33 @@ bool nameMatches(String query, String name) {
   return qWords.every((w) => n.contains(w));
 }
 
+/// اختيار أفضل لغة تعرف على الكلام (STT) متاحة على الجهاز.
+/// [wanted] مثل 'ar_EG'، و[installed] رموز اللغات المثبتة، و[systemLocaleId]
+/// لغة النظام. يرجع null إن لم تكن هناك لغات مثبتة إطلاقاً (فيستخدم
+/// المعرّف لغته الافتراضية). الترتيب: المطلوبة تماماً، ثم أي لغة بنفس
+/// البادئة (أي ar_* للعربية)، ثم لغة النظام، ثم أول لغة مثبتة.
+String? pickSttLocaleId(
+  String wanted,
+  List<String> installed,
+  String? systemLocaleId,
+) {
+  if (installed.contains(wanted)) return wanted;
+  String prefix(String id) => id.split('_').first.split('-').first;
+  final wantPrefix = prefix(wanted);
+  for (final id in installed) {
+    if (prefix(id) == wantPrefix) return id;
+  }
+  if (systemLocaleId != null) {
+    if (installed.contains(systemLocaleId)) return systemLocaleId;
+    final sysPrefix = prefix(systemLocaleId);
+    for (final id in installed) {
+      if (prefix(id) == sysPrefix) return id;
+    }
+  }
+  if (installed.isNotEmpty) return installed.first;
+  return null;
+}
+
 /// مسافة ليفنشتاين بسيطة للمطابقة التقريبية (للأسماء القصيرة).
 int levenshtein(String a, String b) {
   if (a == b) return 0;

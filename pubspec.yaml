@@ -1,7 +1,7 @@
 name: mubser
 description: "مُبصر (MUBSER) — مساعد صوتي للمكفوفين لاستخدام الهاتف: اتصال، واتساب، تصفح، فتح التطبيقات والتحكم في خصائص الهاتف بالصوت"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.5.4
@@ -29,6 +29,11 @@ dependencies:
 
   # حفظ إعدادات التطبيق
   shared_preferences: ^2.3.3
+
+  # التحديث الذاتي من GitHub Releases: فحص الإصدار وتنزيل الـ APK
+  http: ^1.2.0
+  package_info_plus: ^9.0.1
+  path_provider: ^2.1.0
 
 dev_dependencies:
   flutter_test:

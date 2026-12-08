@@ -19,6 +19,27 @@ class Strings {
   String get didNotHear => isAr
       ? 'لم أسمعك بوضوح، حاول مرة أخرى'
       : 'I did not hear you clearly, please try again';
+  String get sttUnavailable => isAr
+      ? 'التعرف على الكلام غير متاح على هذا الهاتف. تأكد من اتصال الإنترنت ومن وجود تطبيق جوجل.'
+      : 'Speech recognition is not available on this phone. Check your internet connection and the Google app.';
+  String get micDenied => isAr
+      ? 'إذن الميكروفون مقفول. افتح إعدادات التطبيق وفعّل الميكروفون، وبعدين ارجع.'
+      : 'Microphone permission is off. Open the app settings, enable the microphone, then come back.';
+  String get updateAvailable => isAr
+      ? 'فيه نسخة جديدة من مُبصر، هنزلها وأثبتها دلوقتي'
+      : 'There is a new version of MUBSER. I will download and install it now.';
+  String get noUpdateAvailable => isAr
+      ? 'التطبيق عندك أحدث نسخة'
+      : 'You already have the latest version.';
+  String get updateCheckFailed => isAr
+      ? 'ما قدرتش أتحقق من التحديث دلوقتي، تأكد من الإنترنت'
+      : 'I could not check for updates right now. Please check your internet.';
+  String get updateDownloadFailed => isAr
+      ? 'التحميل فشل، حاول تاني'
+      : 'The download failed, please try again.';
+  String get allowInstallUnknown => isAr
+      ? 'لازم تسمح بالتثبيت من مصادر غير معروفة لمُبصر من الإعدادات اللي اتفتحت، وبعدين قول: حدث التطبيق'
+      : 'Please allow installing from unknown sources for MUBSER in the settings that just opened, then say: update the app.';
 
   String get welcome => isAr
       ? 'أهلاً بك في مُبصر. أنا مساعدك الصوتي. قل: اتصل بفلان، أو افتح واتساب، أو اقرأ رسائل واتساب، أو افتح يوتيوب. أو قل: مساعدة، لتعرف كل ما أستطيع فعله.'

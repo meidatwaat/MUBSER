@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -56,6 +58,9 @@ class _MubserAppState extends State<MubserApp> {
       // جهاز بلا مدير أذونات (مثلاً اختبار) — يكمل التطبيق بدونه
     }
     await widget.controller.init();
+    // فحص التحديث الذاتي عند الفتح — دون انتظار، حتى لا يؤخر ظهور التطبيق.
+    // صامت إن لم يوجد تحديث أو تعذر الفحص.
+    unawaited(widget.controller.checkForUpdateOnLaunch());
     if (mounted) setState(() => _ready = true);
   }
 

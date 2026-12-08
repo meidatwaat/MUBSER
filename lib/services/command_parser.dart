@@ -13,6 +13,7 @@ enum Intent {
   toggleFeature, // شغل/اطفي الواي فاي، البلوتوث، الكشاف، البيانات، الصوت
   changeLanguage, // غير اللغة لـ <لغة>
   setRate, // تكلم أسرع / أبطأ
+  checkUpdate, // حدّث التطبيق / فيه تحديث؟
   help, // المساعدة / ايه اللي تقدر تعمله
   repeat, // عيد / كرر
   goHome, // الرئيسية / رجوع
@@ -166,6 +167,19 @@ class CommandParser {
   static ParsedCommand parse(String rawText) {
     final text = rawText.trim();
     final n = normalizeArabic(text);
+
+    // --- تحديث التطبيق ---
+    if (_containsAny(n, [
+      'حدث التطبيق',
+      'تحقق من التحديث',
+      'فيه تحديث',
+      'تحديث التطبيق',
+      'check for update',
+      'update app',
+      'update the app',
+    ])) {
+      return const ParsedCommand(Intent.checkUpdate);
+    }
 
     // --- مساعدة ---
     if (_containsAny(n, [

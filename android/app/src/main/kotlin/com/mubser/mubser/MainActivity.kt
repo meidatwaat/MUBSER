@@ -7,14 +7,17 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
+import java.io.File
 
 /**
  * MainActivity — قناة المنصة (mubser/phone):
@@ -89,6 +92,24 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getRecentMessages" -> result.success(recentWhatsappMessages())
+                else -> result.notImplemented()
+            }
+        }
+        // قناة التحديث الذاتي: تثبيت APK منزّل من GitHub Releases
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "mubser/update",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "installApk" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    result.success(installApk(path))
+                }
+                "canInstallPackages" -> result.success(canInstallPackages())
+                "openInstallSettings" -> {
+                    openInstallSettings()
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -266,6 +287,48 @@ class MainActivity : FlutterActivity() {
                 "enabled_notification_listeners",
             ) ?: return false
             listeners.contains("$packageName/${WhatsAppListenerService::class.java.name}")
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ---------- التحديث الذاتي ----------
+
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun openInstallSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        }
+    }
+
+    /// يفتح شاشة تثبيت النظام لملف APK منزّل. أندرويد يجبر المستخدم على
+    /// ضغطة "تثبيت" واحدة — لا يمكن تخطيها من التطبيق.
+    private fun installApk(path: String): Boolean {
+        return try {
+            val file = File(path)
+            if (!file.exists()) return false
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            true
         } catch (e: Exception) {
             false
         }
