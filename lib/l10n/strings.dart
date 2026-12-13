@@ -44,8 +44,16 @@ class Strings {
       isAr ? 'جارٍ تنزيل التحديث' : 'Downloading the update';
 
   String get welcome => isAr
-      ? 'أهلاً بك في مُبصر. أنا مساعدك الصوتي. قل: اتصل بفلان، أو افتح قائمة الاتصال، أو افتح واتساب، أو اقرأ رسائل واتساب، أو افتح يوتيوب. أو قل: مساعدة، لتعرف كل ما أستطيع فعله.'
-      : 'Welcome to MUBSER. I am your voice assistant. Say: call someone, open the contacts list, open WhatsApp, read WhatsApp messages, or open YouTube. Or say: help, to hear everything I can do.';
+      ? 'السلام عليكم ورحمة الله وبركاته، أنا مساعدك، جاهز'
+      : 'Hello, I am your assistant, ready.';
+
+  /// يُقال عند فتح التطبيق إن كان إذن جهات الاتصال مرفوضاً،
+  /// حتى لا تبدو القائمة والاتصال معطّلين دون سبب واضح.
+  String get contactsPermissionNeeded => isAr
+      ? 'جهات الاتصال مش متاحة — لازم تسمح للتطبيق بالوصول لجهات الاتصال. قل: افتح الإعدادات، وفعّل إذن جهات الاتصال.'
+      : 'Contacts are not available — please allow the app to access your contacts. Say: open settings, and enable the contacts permission.';
+  String get openingAppSettings =>
+      isAr ? 'فتحت إعدادات التطبيق' : 'Opened the app settings';
 
   String get help => isAr
       ? 'أستطيع أن: أتصل بأي شخص من جهات اتصالك، أفتح قائمة الاتصال وأبحث فيها عن أي اسم، أنهي المكالمة، أقرأ لك آخر رسائل واتساب ورسائله غير المقروءة وأسماء مرسليها، أفتح محادثة واتساب مع أي شخص، أفتح أي تطبيق أو موقع، أشغل أو أطفي الواي فاي والبلوتوث والكشاف، أغير لغتي، وأتكلم أسرع أو أبطأ. فقط قل ما تريد.'
