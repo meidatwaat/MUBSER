@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../l10n/strings.dart';
 import 'command_parser.dart';
@@ -36,6 +37,11 @@ class AppController extends ChangeNotifier {
   bool isListening = false;
   bool isSpeaking = false;
   bool voiceLoopRunning = false;
+
+  /// true إن تعذّر تحميل جهات الاتصال لأن إذن الوصول مرفوض —
+  /// حينها القائمة والاتصال بالأسماء لن يعملا، فيجب إخبار المستخدم
+  /// بالسبب صراحةً بدل رسالة "لم أجد هذا الاسم" المضللة.
+  bool contactsPermissionMissing = false;
 
   List<VoiceContact> lastMatches = [];
   List<WhatsappMessage> lastWhatsapp = [];
@@ -93,7 +99,8 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     await voice.init();
-    await contacts.load();
+    // load() ترجع false إن رُفض إذن جهات الاتصال.
+    contactsPermissionMissing = !await contacts.load();
   }
 
   void _setStatus(String text) {
@@ -128,6 +135,11 @@ class AppController extends ChangeNotifier {
       return;
     }
     await speak(s.welcome);
+    // إن كان إذن جهات الاتصال مرفوضاً، قل ذلك فوراً عند الفتح —
+    // وإلا سيبدو أن القائمة والاتصال معطّلان دون سبب.
+    if (contactsPermissionMissing) {
+      await speak(s.contactsPermissionNeeded);
+    }
     while (voiceLoopRunning) {
       await speak(s.mainMenu);
       final heard = await _listenOnce();
@@ -254,8 +266,10 @@ class AppController extends ChangeNotifier {
         await _toggleFeature(cmd);
         break;
       case Intent.openSettings:
-        // تفتح شاشة الإعدادات من الواجهة؛ هنا نرد صوتياً فقط.
-        await speak(s.settingsTitle);
+        // يفتح صفحة إعدادات التطبيق في النظام (منها يُفعَّل إذن
+        // جهات الاتصال) — أمر صوتي يغني عن الوصول إليها باللمس.
+        await openAppSettings();
+        await speak(s.openingAppSettings);
         break;
       case Intent.unknown:
         await speak(s.didNotUnderstand);
@@ -265,13 +279,31 @@ class AppController extends ChangeNotifier {
 
   // ---------- الاتصال ----------
 
+  /// يعيد تحميل جهات الاتصال إن لم تكن محمّلة، ويحدّث علم نقص الإذن
+  /// (فقد يكون المستخدم فعّل الإذن من الإعدادات ثم عاد للتطبيق).
+  Future<void> _ensureContactsLoaded() async {
+    if (!contacts.isLoaded) {
+      contactsPermissionMissing = !await contacts.load();
+    }
+  }
+
+  /// رسالة الخطأ المناسبة عند عدم العثور على اسم: نقص إذن جهات الاتصال
+  /// له رسالة مختلفة عن "الاسم غير موجود".
+  Future<void> _speakNoContact() async {
+    await speak(
+      contactsPermissionMissing
+          ? s.contactsPermissionNeeded
+          : s.noContactFound,
+    );
+  }
+
   Future<void> callContactByName(String name) async {
-    if (!contacts.isLoaded) await contacts.load();
+    await _ensureContactsLoaded();
     final matches = contacts.findByName(name);
     lastMatches = matches;
     notifyListeners();
     if (matches.isEmpty) {
-      await speak(s.noContactFound);
+      await _speakNoContact();
       return;
     }
     if (matches.length == 1) {
@@ -310,9 +342,9 @@ class AppController extends ChangeNotifier {
 
   /// "افتح قائمة الاتصال": يفتح شاشة جهات الاتصال ويؤكد صوتياً.
   Future<void> _openContactsList() async {
-    if (!contacts.isLoaded) await contacts.load();
+    await _ensureContactsLoaded();
     if (contacts.all.isEmpty) {
-      await speak(s.noContactFound);
+      await _speakNoContact();
       return;
     }
     await speak(s.openedContacts);
@@ -332,12 +364,12 @@ class AppController extends ChangeNotifier {
   /// المطابقة واطلب الاختيار بالرقم أو الاسم ثم اتصل بالمختار.
   /// لا نتائج: "لم أجد هذا الاسم".
   Future<void> _searchContactByName(String name) async {
-    if (!contacts.isLoaded) await contacts.load();
+    await _ensureContactsLoaded();
     final matches = contacts.findByName(name);
     lastMatches = matches;
     notifyListeners();
     if (matches.isEmpty) {
-      await speak(s.noContactFound);
+      await _speakNoContact();
       return;
     }
     if (matches.length == 1) {
