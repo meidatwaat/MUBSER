@@ -37,13 +37,30 @@ class MubserApp extends StatefulWidget {
   State<MubserApp> createState() => _MubserAppState();
 }
 
-class _MubserAppState extends State<MubserApp> {
+class _MubserAppState extends State<MubserApp> with WidgetsBindingObserver {
   bool _ready = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _init();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// عند الرجوع للتطبيق (مثلاً بعد تفعيل "التثبيت من مصادر غير معروفة"
+  /// في الإعدادات): أعد فحص التحديث فوراً، فيبدأ التنزيل مباشرة دون
+  /// انتظار إعادة فتح التطبيق أو أمر صوتي.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.controller.checkForUpdateOnLaunch());
+    }
   }
 
   Future<void> _init() async {
