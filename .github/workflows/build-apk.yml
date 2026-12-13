@@ -29,6 +29,15 @@ jobs:
 
       - run: flutter pub get
 
+      # وسم الإصدار من pubspec.yaml (مثلاً 1.0.1+2 -> v1.0.1+2)، فيكتشف
+      # التحديث الذاتي داخل التطبيق أن هناك نسخة أحدث من المثبت.
+      # قاعدة: كل تحديث يرفع version: في pubspec.yaml قبل الـ push.
+      - name: Read version from pubspec
+        id: version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//' | tr -d ' ')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
       - name: Build APK
         run: flutter build apk --debug 2>&1 | tee build-error.log; test ${PIPESTATUS[0]} -eq 0
 
@@ -36,9 +45,9 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0
-          name: MUBSER v1.0
-          body: "APK جاهز للتثبيت على أندرويد — حمّل ملف MUBSER.apk وثبّته على هاتفك."
+          tag_name: v${{ steps.version.outputs.version }}
+          name: MUBSER v${{ steps.version.outputs.version }}
+          body: "APK جاهز للتثبيت على أندرويد — حمّل ملف MUBSER.apk وثبّته على هاتفك، أو افتح التطبيق وسيحدّث نفسه تلقائياً."
           files: MUBSER.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
