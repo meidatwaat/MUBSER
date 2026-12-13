@@ -51,10 +51,16 @@ class WhatsappService {
   }
 
   /// فتح واتساب (أو محادثة رقم معين).
+  /// الرقم يُنظَّف لصيغة wa.me: أرقام فقط، والرقم المصري المحلي
+  /// (01xxxxxxxxx) يتحول إلى الصيغة الدولية (201xxxxxxxxx).
   static Future<bool> openWhatsApp({String? phone}) async {
-    final url = phone == null || phone.isEmpty
-        ? 'https://wa.me/'
-        : 'https://wa.me/$phone';
+    var url = 'https://wa.me/';
+    if (phone != null && phone.isNotEmpty) {
+      var digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+      if (digits.startsWith('+')) digits = digits.substring(1);
+      if (digits.startsWith('0')) digits = '20${digits.substring(1)}';
+      if (digits.isNotEmpty) url = 'https://wa.me/$digits';
+    }
     try {
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
