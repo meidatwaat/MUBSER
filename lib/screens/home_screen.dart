@@ -24,10 +24,23 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     c.addListener(_onChange);
+    // أوامر صوتية تفتح صفحة (مثلاً "افتح قائمة الاتصال").
+    c.onNavigateRequest = (route) {
+      if (!mounted) return;
+      switch (route) {
+        case 'contacts':
+          _open(ContactsScreen(controller: c));
+        case 'whatsapp':
+          _open(WhatsappScreen(controller: c));
+        case 'settings':
+          _open(SettingsScreen(controller: c));
+      }
+    };
   }
 
   @override
   void dispose() {
+    c.onNavigateRequest = null;
     c.removeListener(_onChange);
     super.dispose();
   }
