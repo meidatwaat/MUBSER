@@ -149,7 +149,13 @@ class UpdateService {
 
   /// ينزّل الـ APK إلى ملفات التطبيق الخارجية ثم يفتح شاشة التثبيت.
   /// يرجع true إن فُتحت شاشة التثبيت.
-  Future<bool> downloadAndInstall(String apkUrl) async {
+  /// [onProgress] يُستدعى مع (المستلَم بالبايت، الإجمالي بالبايت) أثناء
+  /// التنزيل لعرض النسبة — لأن ملفاً بحجم ~180 ميجا قد يستغرق دقائق
+  /// على إنترنت بطيء، ولا يجوز أن يصمت التطبيق طوال هذه المدة.
+  Future<bool> downloadAndInstall(
+    String apkUrl, {
+    void Function(int received, int total)? onProgress,
+  }) async {
     if (!Platform.isAndroid) return false;
     try {
       final dir = await getExternalStorageDirectory();
@@ -158,10 +164,16 @@ class UpdateService {
       final req = http.Request('GET', Uri.parse(apkUrl));
       final streamed = await _http
           .send(req)
-          .timeout(const Duration(minutes: 10));
+          .timeout(const Duration(minutes: 15));
       if (streamed.statusCode != 200) return false;
+      final total = streamed.contentLength ?? 0;
+      var received = 0;
       final sink = file.openWrite();
-      await streamed.stream.pipe(sink);
+      await for (final chunk in streamed.stream) {
+        received += chunk.length;
+        onProgress?.call(received, total);
+        sink.add(chunk);
+      }
       await sink.close();
       final ok = await _channel.invokeMethod<bool>(
         'installApk',
