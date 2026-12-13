@@ -42,12 +42,12 @@ class Strings {
       : 'Please allow installing from unknown sources for MUBSER in the settings that just opened, then say: update the app.';
 
   String get welcome => isAr
-      ? 'أهلاً بك في مُبصر. أنا مساعدك الصوتي. قل: اتصل بفلان، أو افتح واتساب، أو اقرأ رسائل واتساب، أو افتح يوتيوب. أو قل: مساعدة، لتعرف كل ما أستطيع فعله.'
-      : 'Welcome to MUBSER. I am your voice assistant. Say: call someone, open WhatsApp, read WhatsApp messages, or open YouTube. Or say: help, to hear everything I can do.';
+      ? 'أهلاً بك في مُبصر. أنا مساعدك الصوتي. قل: اتصل بفلان، أو افتح قائمة الاتصال، أو افتح واتساب، أو اقرأ رسائل واتساب، أو افتح يوتيوب. أو قل: مساعدة، لتعرف كل ما أستطيع فعله.'
+      : 'Welcome to MUBSER. I am your voice assistant. Say: call someone, open the contacts list, open WhatsApp, read WhatsApp messages, or open YouTube. Or say: help, to hear everything I can do.';
 
   String get help => isAr
-      ? 'أستطيع أن: أتصل بأي شخص من جهات اتصالك، أقرأ لك آخر رسائل واتساب، أفتح أي تطبيق أو موقع، أشغل أو أطفي الواي فاي والبلوتوث والكشاف، أغير لغتي، وأتكلم أسرع أو أبطأ. فقط قل ما تريد.'
-      : 'I can: call anyone from your contacts, read your latest WhatsApp messages, open any app or website, turn Wi-Fi, Bluetooth and the flashlight on or off, change my language, and speak faster or slower. Just say what you want.';
+      ? 'أستطيع أن: أتصل بأي شخص من جهات اتصالك، أفتح قائمة الاتصال وأبحث فيها عن أي اسم، أنهي المكالمة، أقرأ لك آخر رسائل واتساب ورسائله غير المقروءة وأسماء مرسليها، أفتح محادثة واتساب مع أي شخص، أفتح أي تطبيق أو موقع، أشغل أو أطفي الواي فاي والبلوتوث والكشاف، أغير لغتي، وأتكلم أسرع أو أبطأ. فقط قل ما تريد.'
+      : 'I can: call anyone from your contacts, open the contacts list and search it by name, end a call, read your latest WhatsApp messages, its unread messages and its senders’ names, open a WhatsApp chat with anyone, open any app or website, turn Wi-Fi, Bluetooth and the flashlight on or off, change my language, and speak faster or slower. Just say what you want.';
 
   String get mainMenu => isAr
       ? 'ماذا تريد أن أفعل؟'
@@ -69,6 +69,20 @@ class Strings {
   String get sayNumberOrName => isAr
       ? 'قل الرقم أو الاسم'
       : 'Say the number or the name';
+  String get openedContacts =>
+      isAr ? 'فتحت قائمة الاتصال' : 'Opened the contacts list';
+  String get foundPerson => isAr ? 'وجدت الشخص ' : 'I found ';
+  String get foundMatchingNames => isAr
+      ? 'وجدت أسماء مطابقة للبحث: '
+      : 'I found matching names: ';
+  String get searchWhom =>
+      isAr ? 'ابحث عن مين؟' : 'Who should I search for?';
+  String get callEnded => isAr ? 'أنهيت المكالمة' : 'Call ended';
+  String get endCallFailed => isAr
+      ? 'لم أستطع إنهاء المكالمة من التطبيق. أنهِها من زر الإنهاء على شاشة المكالمة.'
+      : 'I could not end the call from the app. Please end it from the call screen button.';
+  String get continueReading =>
+      isAr ? 'قل: كمل، للمتابعة' : 'Say: continue, to keep going';
 
   String get whatsappTitle => isAr ? 'واتساب' : 'WhatsApp';
   String get noWhatsappMessages => isAr
@@ -81,6 +95,23 @@ class Strings {
   String get nextMessage => isAr ? 'قل: التالي، للرسالة التالية' : 'Say: next, for the next message';
   String get openingWhatsapp =>
       isAr ? 'أفتح واتساب' : 'Opening WhatsApp';
+  String get whatsappMenu => isAr
+      ? 'خيارات واتساب: قل: اقرأ الأسماء، أو اقرأ الرسائل غير المقروءة، أو ابحث عن شخص.'
+      : 'WhatsApp options. Say: read the names, read the unread messages, or search for a person.';
+  String get whatsappNotInstalled => isAr
+      ? 'واتساب غير مثبت على هذا الهاتف'
+      : 'WhatsApp is not installed on this phone';
+  String get whatsappSenders => isAr ? 'أسماء واتساب: ' : 'WhatsApp names: ';
+  String get readingUnreadWhatsapp => isAr
+      ? 'أقرأ لك الرسائل غير المقروءة في واتساب: '
+      : 'Reading your unread WhatsApp messages: ';
+  String get whatsappSearchWhom =>
+      isAr ? 'ابحث في واتساب عن مين؟' : 'Who should I search for on WhatsApp?';
+  String get openingWhatsappChat =>
+      isAr ? 'أفتح محادثة ' : 'Opening the chat with ';
+  String get whatsappVoiceNoteHint => isAr
+      ? 'سجّل رسالتك الصوتية من زر الميكروفون في واتساب'
+      : 'Record your voice message with the microphone button in WhatsApp';
 
   String get openingApp => isAr ? 'أفتح ' : 'Opening ';
   String get appNotFound => isAr
