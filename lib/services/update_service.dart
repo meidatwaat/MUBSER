@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// يحدّث مُبصر نفسه من GitHub Releases (تثبيت جانبي — لا يوجد متجر).
@@ -13,11 +12,19 @@ import 'package:path_provider/path_provider.dart';
 ///
 /// قاعدة الإصدارات: كل تحديث يرفع `version:` في pubspec.yaml (مثلاً 1.0.1+2)
 /// وسير العمل (build-apk.yml) ينشر الإصدار بوسم v1.0.1+2، فيكتشفه الفحص.
+///
+/// رقم الإصدار المثبت يأتي من أندرويد نفسه (PackageManager) عبر قناة
+/// mubser/update — لا نعتمد على package_info_plus، لأن إصداره 9.0.1 مبني
+/// بـ Kotlin 2.2.0 والمشروع يستخدم Kotlin 1.8.22 (نفس مشكلة flutter_tts).
 class UpdateInfo {
   final String tag;
   final String apkUrl;
   const UpdateInfo({required this.tag, required this.apkUrl});
 }
+
+/// مزوّد رقم الإصدار المثبت — قابل للحقن في الاختبارات.
+typedef InstalledVersionProvider
+    = Future<({String version, int buildNumber})> Function();
 
 /// يقارن وسم إصدار مثل v1.0.1+2 بالإصدار المثبت.
 /// يرجع true إن كان الوسم أحدث (يقارن x.y.z أولاً ثم رقم البناء بعد +).
@@ -70,9 +77,29 @@ class UpdateService {
       'https://api.github.com/repos/meidatwaat/MUBSER/releases/latest';
 
   final http.Client _http;
+  final InstalledVersionProvider _installedVersion;
 
-  UpdateService({http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+  UpdateService({
+    http.Client? httpClient,
+    InstalledVersionProvider? installedVersion,
+  })  : _http = httpClient ?? http.Client(),
+        _installedVersion = installedVersion ?? _defaultInstalledVersion;
+
+  /// رقم الإصدار المثبت من أندرويد (PackageManager) عبر قناة المنصة.
+  static Future<({String version, int buildNumber})>
+      _defaultInstalledVersion() async {
+    if (!Platform.isAndroid) return (version: '0.0.0', buildNumber: 0);
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'getAppVersion',
+      );
+      final version = map?['version'] as String? ?? '0.0.0';
+      final build = int.tryParse('${map?['buildNumber'] ?? 0}') ?? 0;
+      return (version: version, buildNumber: build);
+    } catch (_) {
+      return (version: '0.0.0', buildNumber: 0);
+    }
+  }
 
   /// يفحص أحدث إصدار. يرجع (info: التحديث إن وجد، error: true إن تعذر الفحص
   /// بسبب الشبكة أو رد غير مفهوم) — الفحص لا يرمي استثناءات أبداً.
@@ -92,9 +119,8 @@ class UpdateService {
         jsonDecode(res.body) as Map<String, dynamic>,
       );
       if (info == null) return (info: null, error: false);
-      final pkg = await PackageInfo.fromPlatform();
-      final build = int.tryParse(pkg.buildNumber) ?? 0;
-      if (!isNewerVersion(info.tag, pkg.version, build)) {
+      final installed = await _installedVersion();
+      if (!isNewerVersion(info.tag, installed.version, installed.buildNumber)) {
         return (info: null, error: false);
       }
       return (info: info, error: false);
