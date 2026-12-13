@@ -105,6 +105,7 @@ class MainActivity : FlutterActivity() {
                     val path = call.argument<String>("path") ?: ""
                     result.success(installApk(path))
                 }
+                "getAppVersion" -> result.success(appVersion())
                 "canInstallPackages" -> result.success(canInstallPackages())
                 "openInstallSettings" -> {
                     openInstallSettings()
@@ -293,6 +294,33 @@ class MainActivity : FlutterActivity() {
     }
 
     // ---------- التحديث الذاتي ----------
+
+    /// رقم إصدار التطبيق المثبت من PackageManager (بدون أي إضافة خارجية).
+    private fun appVersion(): Map<String, String> {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(0),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode.toInt()
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode
+            }
+            mapOf(
+                "version" to (info.versionName ?: "0.0.0"),
+                "buildNumber" to code.toString(),
+            )
+        } catch (e: Exception) {
+            mapOf("version" to "0.0.0", "buildNumber" to "0")
+        }
+    }
 
     private fun canInstallPackages(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
