@@ -4,8 +4,14 @@ import 'text_utils.dart';
 /// هذا الملف Dart خالص (بدون أي اعتماد على Flutter) ليسهل اختباره.
 enum Intent {
   callContact, // اتصل بـ <اسم>
-  listContacts, // اعرض جهات الاتصال / مين عندي
+  listContacts, // افتح قائمة الاتصال / اعرض جهات الاتصال
+  searchContact, // ابحث عن <اسم> في جهات الاتصال (أو اسأل عن الاسم)
+  readContacts, // اقرأ القائمة / اقرأ جهات الاتصال
+  endCall, // انهي المكالمة / اقفل المكالمة
   readWhatsapp, // اقرأ رسائل واتساب
+  readWhatsappSenders, // اقرأ أسماء الواتساب
+  readUnreadWhatsapp, // اقرأ رسائل واتساب غير المقروءة
+  searchWhatsappContact, // ابحث في الواتساب عن <اسم>
   openWhatsapp, // افتح واتساب
   openApp, // افتح <تطبيق>
   openWebsite, // افتح موقع <اسم> / افتح يوتيوب
@@ -166,7 +172,10 @@ const Map<String, String> languageKeywords = {
 class CommandParser {
   static ParsedCommand parse(String rawText) {
     final text = rawText.trim();
-    final n = normalizeArabic(text);
+    // "الواتس اب" (بمسافة) و"whats app" يعاملان مثل "الواتساب"
+    final n = normalizeArabic(text)
+        .replaceAll('الواتس اب', 'الواتساب')
+        .replaceAll('whats app', 'whatsapp');
 
     // --- تحديث التطبيق ---
     if (_containsAny(n, [
@@ -240,6 +249,34 @@ class CommandParser {
       return const ParsedCommand(Intent.setRate, arg: 'slower');
     }
 
+    // --- إنهاء المكالمة (قبل تشغيل/إيقاف الميزات: "اقفل" كلمة إيقاف) ---
+    if (_containsAny(n, [
+      'انهي المكالمه',
+      'انهاء المكالمه',
+      'اقفل المكالمه',
+      'end call',
+      'hang up',
+    ])) {
+      return const ParsedCommand(Intent.endCall);
+    }
+
+    // --- واتساب: الرسائل غير المقروءة (قبل القراءة العامة) ---
+    if (n.contains(normalizeArabic('غير المقروءة')) &&
+        _containsAny(n, ['واتساب', 'whatsapp', 'رسايل'])) {
+      return const ParsedCommand(Intent.readUnreadWhatsapp);
+    }
+
+    // --- واتساب: قراءة أسماء المرسلين ---
+    if (_containsAny(n, [
+      'اقرا اسماء الواتساب',
+      'اسماء الواتساب',
+      'read whatsapp names',
+      'whatsapp names',
+      'whatsapp senders',
+    ])) {
+      return const ParsedCommand(Intent.readWhatsappSenders);
+    }
+
     // --- واتساب: قراءة الرسائل ---
     if (_containsAny(n, [
       'اقرا رسايل الواتساب',
@@ -255,21 +292,60 @@ class CommandParser {
     }
 
     // --- واتساب: فتح التطبيق ---
-    if (_containsAny(n, ['افتح الواتساب', 'open whatsapp'])) {
+    if (_containsAny(n, [
+      'افتح الواتساب',
+      'شغل الواتساب',
+      'open whatsapp',
+    ])) {
       return const ParsedCommand(Intent.openWhatsapp);
     }
 
-    // --- جهات الاتصال: عرض القائمة ---
+    // --- واتساب: ابحث عن شخص وافتح محادثته ---
+    final waSearchMatch = RegExp(
+      r'^(ابحث في الواتساب عن|دور في الواتساب علي|ابحث في واتساب عن)\s+(.+)$',
+    ).firstMatch(n);
+    if (waSearchMatch != null) {
+      final name = waSearchMatch.group(2)!.trim();
+      if (name.isNotEmpty) {
+        return ParsedCommand(Intent.searchWhatsappContact, arg: name);
+      }
+    }
+
+    // --- جهات الاتصال: قراءة القائمة بصوت عالٍ (قبل عرض القائمة) ---
     if (_containsAny(n, [
+      'اقرا القايمه',
+      'اقرا قايمه الاتصال',
+      'اقرا جهات الاتصال',
+      'اقرا الاسماء',
+      'اقرا قايمه الاسماء',
+      'read contacts list',
+      'read the contacts',
+    ])) {
+      return const ParsedCommand(Intent.readContacts);
+    }
+
+    // --- جهات الاتصال: فتح القائمة ---
+    if (_containsAny(n, [
+      'افتح قايمه الاتصال',
+      'قايمه الاتصال',
+      'افتح جهات الاتصال',
       'اعرض جهات الاتصال',
       'جهات الاتصال',
       'الاسماء',
+      'دفتر الهاتف',
+      'دفتر التليفون',
       'مين عندي',
       'show contacts',
       'list contacts',
+      'open contacts',
       'contacts',
     ])) {
       return const ParsedCommand(Intent.listContacts);
+    }
+
+    // --- "ابحث عن" بدون اسم: اسأل عن الاسم أولاً ---
+    if (n == 'ابحث عن' || n == 'دور علي' || n == 'ابحث' || n == 'دور') {
+      return const ParsedCommand(Intent.searchContact);
     }
 
     // --- اتصال: "اتصل بـ <اسم>" / "اتصل ب <اسم>" / "call <name>" ---
@@ -305,7 +381,9 @@ class CommandParser {
     final openMatch = RegExp(r'^(افتح|شغل|open|launch)\s+(.+)$').firstMatch(n);
     if (openMatch != null) {
       final target = openMatch.group(2)!.trim();
-      final key = normalizeArabic(target);
+      var key = normalizeArabic(target);
+      // "اليوتيوب" -> "يوتيوب": أداة التعريف لا تغيّر التطبيق
+      if (key.startsWith('ال')) key = key.substring(2);
       if (knownApps.containsKey(key)) {
         return ParsedCommand(Intent.openApp, arg: key);
       }
