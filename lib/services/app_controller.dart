@@ -75,7 +75,16 @@ class AppController extends ChangeNotifier {
         return;
       }
       await speak(s.updateAvailable);
-      final ok = await updateService.downloadAndInstall(info.apkUrl);
+      // التنزيل قد يستغرق دقائق (الملف ~180 ميجا): اعرض النسبة في
+      // الحالة حتى لا يبدو التطبيق متوقفاً أثناء التنزيل.
+      final ok = await updateService.downloadAndInstall(
+        info.apkUrl,
+        onProgress: (received, total) {
+          if (total > 0) {
+            _setStatus('${s.downloadingUpdate} ${received * 100 ~/ total}%');
+          }
+        },
+      );
       if (!ok) await speak(s.updateDownloadFailed);
     } finally {
       _updateRunning = false;
