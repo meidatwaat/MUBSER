@@ -1,7 +1,7 @@
 name: mubser
 description: "مُبصر (MUBSER) — مساعد صوتي للمكفوفين لاستخدام الهاتف: اتصال، واتساب، تصفح، فتح التطبيقات والتحكم في خصائص الهاتف بالصوت"
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.5.4
