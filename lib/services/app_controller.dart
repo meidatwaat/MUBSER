@@ -5,6 +5,7 @@ import 'command_parser.dart';
 import 'contacts_service.dart';
 import 'phone_service.dart';
 import 'settings_service.dart';
+import 'text_utils.dart';
 import 'update_service.dart';
 import 'voice_service.dart';
 import 'whatsapp_service.dart';
@@ -16,6 +17,10 @@ class AppController extends ChangeNotifier {
   final VoiceService voice;
   final ContactsService contacts;
   final UpdateService updateService;
+
+  /// تطلبه الشاشة الرئيسية لفتح صفحة من أمر صوتي
+  /// ('contacts' / 'whatsapp' / 'settings'). تُضبط من الواجهة فقط.
+  void Function(String route)? onNavigateRequest;
 
   AppController({
     required this.settings,
@@ -183,14 +188,39 @@ class AppController extends ChangeNotifier {
         await callContactByName(cmd.arg ?? '');
         break;
       case Intent.listContacts:
-        await _listContactsVoice();
+        await _openContactsList();
+        break;
+      case Intent.searchContact:
+        await _searchContactPrompt();
+        break;
+      case Intent.readContacts:
+        await _readContactsAloud();
+        break;
+      case Intent.endCall:
+        await _endCall();
         break;
       case Intent.readWhatsapp:
         await readWhatsappAloud();
         break;
+      case Intent.readWhatsappSenders:
+        await _readWhatsappSenders();
+        break;
+      case Intent.readUnreadWhatsapp:
+        await _readUnreadWhatsapp();
+        break;
+      case Intent.searchWhatsappContact:
+        await _searchWhatsappContactFlow(name: cmd.arg);
+        break;
       case Intent.openWhatsapp:
         await speak(s.openingWhatsapp);
-        await WhatsappService.openWhatsApp();
+        final waOk =
+            await PhoneService.launchAppByPackage('com.whatsapp') ||
+                await WhatsappService.openWhatsApp();
+        if (!waOk) {
+          await speak(s.whatsappNotInstalled);
+        } else {
+          await _whatsappMenu();
+        }
         break;
       case Intent.openApp:
         await _openApp(cmd.arg ?? '');
@@ -199,8 +229,17 @@ class AppController extends ChangeNotifier {
         await _openWebsite(cmd.arg ?? '');
         break;
       case Intent.searchWeb:
-        await speak('${s.searchingWeb}${cmd.arg ?? ''}');
-        await PhoneService.webSearch(cmd.arg ?? '');
+        // أولاً: ابحث في جهات الاتصال — إن وُجد الاسم اتصل به،
+        // وإلا ابحث في الإنترنت كما كان من قبل.
+        final query = cmd.arg ?? '';
+        if (!contacts.isLoaded) await contacts.load();
+        final found = contacts.findByName(query);
+        if (found.isNotEmpty) {
+          await _searchContactByName(query);
+        } else {
+          await speak('${s.searchingWeb}$query');
+          await PhoneService.webSearch(query);
+        }
         break;
       case Intent.toggleFeature:
         await _toggleFeature(cmd);
@@ -260,18 +299,96 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> _listContactsVoice() async {
+  /// "افتح قائمة الاتصال": يفتح شاشة جهات الاتصال ويؤكد صوتياً.
+  Future<void> _openContactsList() async {
     if (!contacts.isLoaded) await contacts.load();
     if (contacts.all.isEmpty) {
       await speak(s.noContactFound);
       return;
     }
-    final names = contacts.all.take(10).map((c) => c.name).join('، ');
-    await speak('${s.contactsTitle}: $names. ${s.sayContactName}');
+    await speak(s.openedContacts);
+    onNavigateRequest?.call('contacts');
+  }
+
+  /// "ابحث عن" بدون اسم: اسأل عن الاسم ثم ابحث.
+  Future<void> _searchContactPrompt() async {
+    await speak(s.searchWhom);
     final heard = await _listenOnce();
-    if (heard != null && heard.trim().isNotEmpty) {
-      await callContactByName(heard);
+    if (heard == null || heard.trim().isEmpty) return;
+    await _searchContactByName(heard);
+  }
+
+  /// "ابحث عن <اسم>": ابحث في جهات الاتصال أولاً.
+  /// نتيجة واحدة: "وجدت الشخص" ثم اتصل. عدة نتائج: اذكر الأسماء
+  /// المطابقة واطلب الاختيار بالرقم أو الاسم ثم اتصل بالمختار.
+  /// لا نتائج: "لم أجد هذا الاسم".
+  Future<void> _searchContactByName(String name) async {
+    if (!contacts.isLoaded) await contacts.load();
+    final matches = contacts.findByName(name);
+    lastMatches = matches;
+    notifyListeners();
+    if (matches.isEmpty) {
+      await speak(s.noContactFound);
+      return;
     }
+    if (matches.length == 1) {
+      await speak(
+        '${s.foundPerson}${matches.first.name}. ${s.calling}${matches.first.name}',
+      );
+      await PhoneService.makeCall(matches.first.phone);
+      return;
+    }
+    final buf = StringBuffer(s.foundMatchingNames);
+    for (var i = 0; i < matches.length; i++) {
+      buf.write('${i + 1}: ${matches[i].name}. ');
+    }
+    buf.write(s.sayNumberOrName);
+    await speak(buf.toString());
+    final choice = await _listenOnce();
+    if (choice == null) return;
+    final picked = _pickFromMatches(choice, matches);
+    if (picked != null) {
+      await speak('${s.calling}${picked.name}');
+      await PhoneService.makeCall(picked.phone);
+    } else {
+      await speak(s.noContactFound);
+    }
+  }
+
+  /// "اقرأ القائمة": اقرأ الأسماء 10 في كل مرة؛ "كمل" للمتابعة،
+  /// أو قل اسماً/رقماً للاتصال به.
+  Future<void> _readContactsAloud({int start = 0}) async {
+    if (!contacts.isLoaded) await contacts.load();
+    if (contacts.all.isEmpty || start >= contacts.all.length) {
+      await speak(s.noContactFound);
+      return;
+    }
+    final chunk = contacts.all.skip(start).take(10).toList();
+    final names = chunk.map((c) => c.name).join('، ');
+    final hasMore = start + chunk.length < contacts.all.length;
+    await speak(
+      '${s.contactsTitle}: $names. ${hasMore ? s.continueReading : s.sayContactName}',
+    );
+    final heard = await _listenOnce();
+    if (heard == null || heard.trim().isEmpty) return;
+    final n = normalizeArabic(heard);
+    if (hasMore &&
+        (n.contains('كمل') ||
+            n.contains('التالي') ||
+            n.contains('more') ||
+            n.contains('next'))) {
+      await _readContactsAloud(start: start + chunk.length);
+      return;
+    }
+    await callContactByName(heard);
+  }
+
+  /// "انهي المكالمة": يحاول إنهاء المكالمة عبر أندرويد.
+  /// ملاحظة: أندرويد يمنع ذلك عادةً إلا لتطبيق الاتصال الافتراضي،
+  /// فعند الفشل يُقال ذلك صراحة بدلاً من ادعاء النجاح.
+  Future<void> _endCall() async {
+    final ok = await PhoneService.endCall();
+    await speak(ok ? s.callEnded : s.endCallFailed);
   }
 
   // ---------- واتساب ----------
@@ -305,10 +422,111 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// قائمة واتساب بعد فتح التطبيق: اقرأ الأسماء، أو الرسائل غير
+  /// المقروءة، أو ابحث عن شخص.
+  Future<void> _whatsappMenu() async {
+    await speak(s.whatsappMenu);
+    final heard = await _listenOnce();
+    if (heard == null || heard.trim().isEmpty) return;
+    final n = normalizeArabic(heard);
+    if (n.contains('اسماء')) {
+      await _readWhatsappSenders();
+      return;
+    }
+    if (n.contains('غير المقروءه') || n.contains('رسايل')) {
+      await _readUnreadWhatsapp();
+      return;
+    }
+    if (n.contains('ابحث') || n.contains('دور')) {
+      await _searchWhatsappContactFlow();
+      return;
+    }
+    await speak(s.didNotUnderstand);
+  }
+
+  /// "اقرأ أسماء الواتساب": أسماء مرسلي آخر الرسائل الملتقطة.
+  Future<void> _readWhatsappSenders() async {
+    final msgs = await WhatsappService.recentMessages();
+    final senders = <String>[];
+    for (final m in msgs) {
+      if (m.sender.trim().isNotEmpty && !senders.contains(m.sender)) {
+        senders.add(m.sender);
+      }
+    }
+    if (senders.isEmpty) {
+      await speak(s.noWhatsappMessages);
+      return;
+    }
+    await speak('${s.whatsappSenders}${senders.join('، ')}');
+  }
+
+  /// "اقرأ الرسائل غير المقروءة": الإشعارات الحالية هي عملياً
+  /// الرسائل التي لم تُقرأ بعد (تختفي بقراءتها أو مسحها).
+  Future<void> _readUnreadWhatsapp() async {
+    final msgs = await WhatsappService.recentMessages();
+    lastWhatsapp = msgs;
+    whatsappIndex = 0;
+    notifyListeners();
+    if (msgs.isEmpty) {
+      await speak(s.noWhatsappMessages);
+      return;
+    }
+    await speak(s.readingUnreadWhatsapp);
+    await _speakWhatsappAt(0);
+  }
+
+  /// "ابحث في الواتساب عن <اسم>": ابحث في جهات الاتصال وافتح محادثة
+  /// الشخص. ملاحظة صريحة: واتساب لا يسمح لأي تطبيق خارجي بإرسال
+  /// رسائل، فالتطبيق يفتح المحادثة والمستخدم يسجّل الرسالة الصوتية
+  /// بنفسه من زر الميكروفون داخل واتساب.
+  Future<void> _searchWhatsappContactFlow({String? name}) async {
+    var query = name;
+    if (query == null || query.trim().isEmpty) {
+      await speak(s.whatsappSearchWhom);
+      final heard = await _listenOnce();
+      if (heard == null || heard.trim().isEmpty) return;
+      query = heard;
+    }
+    if (!contacts.isLoaded) await contacts.load();
+    final matches = contacts.findByName(query);
+    lastMatches = matches;
+    notifyListeners();
+    if (matches.isEmpty) {
+      await speak(s.noContactFound);
+      return;
+    }
+    VoiceContact? picked;
+    if (matches.length == 1) {
+      picked = matches.first;
+    } else {
+      final buf = StringBuffer(s.foundMatchingNames);
+      for (var i = 0; i < matches.length; i++) {
+        buf.write('${i + 1}: ${matches[i].name}. ');
+      }
+      buf.write(s.sayNumberOrName);
+      await speak(buf.toString());
+      final choice = await _listenOnce();
+      if (choice == null) return;
+      picked = _pickFromMatches(choice, matches);
+    }
+    if (picked == null) {
+      await speak(s.noContactFound);
+      return;
+    }
+    await speak('${s.openingWhatsappChat}${picked.name}');
+    final ok = await WhatsappService.openWhatsApp(phone: picked.phone);
+    if (!ok) {
+      await speak(s.whatsappNotInstalled);
+      return;
+    }
+    await speak(s.whatsappVoiceNoteHint);
+  }
+
   // ---------- التطبيقات والإنترنت ----------
 
   Future<void> _openApp(String target) async {
-    final key = target.toLowerCase().trim();
+    var key = target.toLowerCase().trim();
+    if (key.startsWith('ال')) key = key.substring(2);
     final known = knownApps[key];
     await speak('${s.openingApp}$target');
     var ok = false;
@@ -324,7 +542,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _openWebsite(String target) async {
-    final key = target.toLowerCase().trim();
+    var key = target.toLowerCase().trim();
+    if (key.startsWith('ال')) key = key.substring(2);
     final known = knownApps[key];
     if (known != null && known.urlScheme != null) {
       await speak('${s.openingApp}$target');
