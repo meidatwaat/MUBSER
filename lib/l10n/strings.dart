@@ -38,8 +38,10 @@ class Strings {
       ? 'التحميل فشل، حاول تاني'
       : 'The download failed, please try again.';
   String get allowInstallUnknown => isAr
-      ? 'لازم تسمح بالتثبيت من مصادر غير معروفة لمُبصر من الإعدادات اللي اتفتحت، وبعدين قول: حدث التطبيق'
-      : 'Please allow installing from unknown sources for MUBSER in the settings that just opened, then say: update the app.';
+      ? 'لازم تسمح بالتثبيت من مصادر غير معروفة لمُبصر من الإعدادات اللي اتفتحت، وبعدين ارجع للتطبيق وهيحدّث نفسه لوحده.'
+      : 'Please allow installing from unknown sources for MUBSER in the settings that just opened, then come back to the app and it will update itself.';
+  String get downloadingUpdate =>
+      isAr ? 'جارٍ تنزيل التحديث' : 'Downloading the update';
 
   String get welcome => isAr
       ? 'أهلاً بك في مُبصر. أنا مساعدك الصوتي. قل: اتصل بفلان، أو افتح قائمة الاتصال، أو افتح واتساب، أو اقرأ رسائل واتساب، أو افتح يوتيوب. أو قل: مساعدة، لتعرف كل ما أستطيع فعله.'
