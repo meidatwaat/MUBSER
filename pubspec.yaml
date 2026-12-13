@@ -31,8 +31,10 @@ dependencies:
   shared_preferences: ^2.3.3
 
   # التحديث الذاتي من GitHub Releases: فحص الإصدار وتنزيل الـ APK
+  # ملاحظة: لا نستخدم package_info_plus هنا — إصدار 9.0.1 مبني بـ Kotlin 2.2.0
+  # والمشروع يستخدم Kotlin 1.8.22 (نفس مشكلة flutter_tts 4.2.5). رقم الإصدار
+  # يأتي من أندرويد نفسه عبر قناة mubser/update (PackageManager).
   http: ^1.2.0
-  package_info_plus: ^9.0.1
   path_provider: ^2.1.0
 
 dev_dependencies:
