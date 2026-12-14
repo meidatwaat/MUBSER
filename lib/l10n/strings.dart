@@ -20,7 +20,7 @@ class Strings {
   String get welcome => 'السلام عليكم ورحمة الله وبركاته، أنا مساعدك، جاهز';
 
   String get contactsPermissionNeeded =>
-      'جهات الاتصال مش متاحة. لازم تسمح للتطبيق بالوصول لجهات الاتصال.';
+      'جهات الاتصال مش متاحة. اضغط أيقونة الإعدادات واسمح للتطبيق بجهات الاتصال.';
   String get contactsOnly =>
       'أنا أبحث في جهات الاتصال وأتصل فقط. قل اسم الشخص.';
   String get contactsTitle => 'جهات الاتصال';
@@ -38,19 +38,34 @@ class Strings {
       'قل: كمل، للمتابعة، أو قل الرقم أو الاسم للاتصال';
   String get endOfContacts => 'خلصت قائمة الاتصال';
 
-  // التحديث: تلقائي عند الفتح والرجوع، وزر يدوي واضح أيضاً.
+  // الإعدادات والأذونات.
+  String get settingsAndPermissions => 'الإعدادات والأذونات';
+  String get contactsPermission => 'جهات الاتصال';
+  String get contactsPermissionWhy => 'للبحث عن الأشخاص والاتصال بهم';
+  String get microphonePermission => 'الميكروفون';
+  String get microphonePermissionWhy => 'لسماع اسم الشخص';
+  String get installPermission => 'تثبيت التحديثات';
+  String get installPermissionWhy => 'للسماح بتثبيت نسخ مُبصر الجديدة';
+  String get permissionGranted => 'مسموح';
+  String get permissionMissing => 'غير مسموح';
+  String get allowNow => 'اسمح الآن';
+  String get openAppSettingsLabel => 'افتح إعدادات التطبيق';
+  String get volumeShortcut => 'الفتح بزر الصوت';
+  String get volumeShortcutWhy =>
+      'اضغط زر تعلية الصوت ثلاث مرات بسرعة لفتح مُبصر. لازم تفعّل مُبصر مرة واحدة من إمكانية الوصول في إعدادات أندرويد.';
+  String get openAccessibilitySettings => 'افتح إمكانية الوصول';
+  String get closingApp => 'حاضر، هقفل مبصر';
+  String get openingSettings => 'فتحت الإعدادات والأذونات';
+
+  // التحديث: الزر لا يظهر أصلاً إلا بعد تأكيد نسخة أحدث منشورة.
   String get updateProgram => 'تحديث البرنامج';
-  String get checkingUpdate => 'جارٍ فحص التحديث...';
-  String get programUpToDate => 'البرنامج محدث';
-  String get updateCheckFailed =>
-      'مش قادر أفحص التحديث دلوقتي. تأكد من الإنترنت وحاول تاني.';
   String get updateAvailable =>
-      'فيه نسخة جديدة من مُبصر، هنزلها دلوقتي. بعد التنزيل اضغط تثبيت في شاشة أندرويد.';
+      'يوجد تحديث جديد. اضغط زر تحديث البرنامج لتنزيله.';
   String get updateDownloadFailed =>
       'تنزيل التحديث فشل. تأكد من الإنترنت وحاول تاني.';
   String get updateInstallerOpened =>
       'خلص التنزيل وفتحت شاشة التثبيت. اضغط تثبيت لإكمال التحديث.';
   String get allowInstallUnknown =>
-      'لازم تسمح بالتثبيت من مصادر غير معروفة لمُبصر من الإعدادات اللي اتفتحت، وبعدين ارجع للتطبيق وهيكمل التحديث لوحده.';
+      'لازم تسمح بالتثبيت من مصادر غير معروفة لمُبصر من الإعدادات اللي اتفتحت، وبعدين ارجع واضغط زر التحديث تاني.';
   String get downloadingUpdate => 'جارٍ تنزيل التحديث';
 }

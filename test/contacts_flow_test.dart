@@ -37,6 +37,7 @@ void main() {
   late ContactsService contacts;
   late List<String> calls;
   late AppController c;
+  int closes = 0;
 
   setUp(() {
     voice = FakeVoice();
@@ -47,6 +48,7 @@ void main() {
         VoiceContact(name: 'فاطمة حسن', phone: '0133'),
       ]);
     calls = [];
+    closes = 0;
     c = AppController(
       voice: voice,
       contacts: contacts,
@@ -54,6 +56,7 @@ void main() {
         calls.add(phone);
         return true;
       },
+      closeApp: () async => closes++,
     );
   });
 
@@ -131,5 +134,17 @@ void main() {
     expect(voice.spoken.last, contains('2: شخص 12'));
     await c.handleCommand('2');
     expect(calls, ['01012']);
+  });
+  test('اقفل مبصر يودّع ويقفل، وافتح الإعدادات يطلب الشاشة', () async {
+    var settings = 0;
+    c.onOpenSettingsRequest = () => settings++;
+    await c.handleCommand('افتح الإعدادات');
+    expect(settings, 1);
+    expect(calls, isEmpty);
+
+    await c.handleCommand('اقفل مبصر');
+    expect(voice.spoken.last, 'حاضر، هقفل مبصر');
+    expect(closes, 1);
+    expect(c.voiceLoopRunning, isFalse);
   });
 }

@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../services/app_controller.dart';
 import 'contacts_screen.dart';
+import 'permissions_screen.dart';
 
 /// الشاشة الرئيسية: خيار الميزة الوحيد هو زر ضخم للبحث في جهات الاتصال
-/// والاتصال، وتحته زر ثانوي واضح لتحديث البرنامج. يبدأ الاستماع تلقائياً
-/// بعد تحية الفتح، واللمس يوقف/يعيد.
+/// والاتصال، وأيقونة ترس للإعدادات والأذونات. زر التحديث لا يظهر إلا
+/// إن أُكّدت نسخة أحدث منشورة. يبدأ الاستماع بعد تحية الفتح.
 class HomeScreen extends StatefulWidget {
   final AppController controller;
   const HomeScreen({super.key, required this.controller});
@@ -25,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     c.addListener(_onChange);
     c.onOpenContactsRequest = _openContacts;
+    c.onOpenSettingsRequest = () => unawaited(_openPermissions());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(c.startVoiceLoop());
     });
@@ -33,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     c.onOpenContactsRequest = null;
+    c.onOpenSettingsRequest = null;
     c.removeListener(_onChange);
     super.dispose();
   }
@@ -48,6 +51,18 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       unawaited(c.startVoiceLoop());
     }
+  }
+
+  Future<void> _openPermissions() async {
+    if (c.updateRunning) return;
+    await c.pauseVoiceLoop();
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PermissionsScreen(controller: c)),
+    );
+    await c.refreshContacts();
+    c.resumeVoiceLoopIfDesired();
   }
 
   void _openContacts() {
@@ -75,6 +90,17 @@ class _HomeScreenState extends State<HomeScreen> {
             color: Colors.white,
           ),
         ),
+        actions: [
+          Semantics(
+            button: true,
+            label: s.settingsAndPermissions,
+            child: IconButton(
+              tooltip: s.settingsAndPermissions,
+              icon: const Icon(Icons.settings, size: 36, color: Colors.white),
+              onPressed: () => unawaited(_openPermissions()),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -158,56 +184,65 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (c.updateProgress != null) ...[
-                    LinearProgressIndicator(
-                      value: c.updateProgress,
-                      minHeight: 8,
+            if (c.availableUpdate != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (c.updateProgress != null) ...[
+                      LinearProgressIndicator(
+                        value: c.updateProgress,
+                        minHeight: 8,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: c.updateRunning
+                            ? null
+                            : () => unawaited(c.installAvailableUpdate()),
+                        icon: c.updateRunning
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 3),
+                              )
+                            : const Icon(Icons.system_update, size: 28),
+                        label: Text(
+                          c.updateProgress == null
+                              ? '${s.updateProgram} ${_versionOf(c.availableUpdate!.tag)}'
+                              : '${s.updateProgram} ${(c.updateProgress! * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(68),
+                          backgroundColor: const Color(0xFF0B3D66),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 10),
                   ],
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: c.updateRunning
-                          ? null
-                          : () => unawaited(c.checkForUpdateManually()),
-                      icon: c.updateRunning
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 3),
-                            )
-                          : const Icon(Icons.system_update, size: 28),
-                      label: Text(
-                        c.updateProgress == null
-                            ? s.updateProgram
-                            : '${s.updateProgram} ${(c.updateProgress! * 100).round()}%',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(68),
-                        backgroundColor: const Color(0xFF0B3D66),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// v1.0.8+9 ← 1.0.8 لعرضها على زر التحديث.
+String _versionOf(String tag) {
+  var v = tag.trim();
+  if (v.startsWith('v') || v.startsWith('V')) v = v.substring(1);
+  return v.split('+').first;
 }

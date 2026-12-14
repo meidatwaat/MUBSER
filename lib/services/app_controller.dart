@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/strings.dart';
 import 'command_parser.dart';
 import 'contacts_service.dart';
+import 'permissions_service.dart';
 import 'phone_service.dart';
 import 'text_utils.dart';
 import 'update_service.dart';
@@ -12,23 +14,32 @@ import 'voice_service.dart';
 
 /// عقل مُبصر في نسخة الخيار الواحد: البحث في جهات الاتصال بالصوت
 /// والاتصال بشخص من القائمة فقط. لا بحث إنترنت ولا واتساب ولا تطبيقات
-/// ولا إعدادات. التحديث تلقائي عند الفتح والرجوع، وله زر يدوي أيضاً.
+/// زر التحديث مخفي حتى تُؤكَّد نسخة أحدث منشورة، وأيقونة إعدادات للأذونات.
 class AppController extends ChangeNotifier {
   final VoiceService voice;
   final ContactsService contacts;
   final UpdateService updateService;
+  final PermissionsService permissions;
   final Future<bool> Function(String phone) _makeCall;
+  final Future<void> Function() _closeApp;
 
   /// تطلبه الشاشة الرئيسية لفتح قائمة الاتصال من أمر صوتي.
   void Function()? onOpenContactsRequest;
+
+  /// تطلبه الشاشة الرئيسية لفتح الإعدادات والأذونات من أمر صوتي.
+  void Function()? onOpenSettingsRequest;
 
   AppController({
     required this.voice,
     required this.contacts,
     UpdateService? updateService,
+    PermissionsService? permissions,
     Future<bool> Function(String phone)? makeCall,
+    Future<void> Function()? closeApp,
   })  : updateService = updateService ?? UpdateService(),
-        _makeCall = makeCall ?? PhoneService.makeCall;
+        permissions = permissions ?? PermissionsService(),
+        _makeCall = makeCall ?? PhoneService.makeCall,
+        _closeApp = closeApp ?? SystemNavigator.pop;
 
   Strings get s => const Strings();
 
@@ -52,51 +63,56 @@ class AppController extends ChangeNotifier {
   List<VoiceContact> _pendingChoices = [];
   int? _nextReadOffset;
 
-  /// فحص تلقائي عند الفتح والرجوع — صامت إن لم يوجد تحديث أو تعذّر الفحص،
-  /// ولا يقاطع حلقة الصوت إلا إن وُجدت نسخة أحدث فعلاً.
-  Future<void> checkForUpdateOnLaunch() => _checkForUpdate(manual: false);
+  /// نسخة أحدث مؤكدة منشورة، أو null. زر التحديث لا يُرسم أصلاً
+  /// ما دامت null: قبل الفحص، وإن كان البرنامج محدثاً، وبلا إنترنت.
+  UpdateInfo? availableUpdate;
+  String? _announcedUpdateTag;
+  bool _resumeVoiceOnReturn = false;
 
-  /// زر «تحديث البرنامج»: فحص فوري مع رد واضح في كل حالة.
-  Future<void> checkForUpdateManually() => _checkForUpdate(manual: true);
-
-  Future<void> _checkForUpdate({required bool manual}) async {
-    // حارس واحد للفحص التلقائي واليدوي والتنزيل: لا تكرار متزامن أبداً.
+  /// فحص صامت عند الفتح والرجوع. لا ينزّل شيئاً: عند تأكيد نسخة أحدث
+  /// يُظهر الزر ويعلن مرة واحدة لكل وسم، والتنزيل ينتظر ضغطة المستخدم.
+  Future<void> checkForUpdateOnLaunch() async {
     if (_updateRunning) return;
+    _updateRunning = true;
+    var pausedVoice = false;
+    try {
+      final check = await updateService.checkForUpdate();
+      if (check.error) return; // بلا إنترنت: صمت، والزر على حاله
+      availableUpdate = check.info;
+      notifyListeners();
+      final info = check.info;
+      if (info == null || _announcedUpdateTag == info.tag) return;
+      _announcedUpdateTag = info.tag;
+      pausedVoice = await pauseVoiceLoop();
+      await speak(s.updateAvailable);
+    } finally {
+      _updateRunning = false;
+      notifyListeners();
+      if (pausedVoice && _voiceLoopDesired) {
+        unawaited(startVoiceLoop(greet: false));
+      }
+    }
+  }
+
+  /// ضغطة زر التحديث الظاهر: تنزيل مع النسبة ثم مثبّت أندرويد.
+  Future<void> installAvailableUpdate() async {
+    final info = availableUpdate;
+    if (info == null || _updateRunning) return;
     _updateRunning = true;
     updateProgress = null;
     notifyListeners();
-
     var pausedVoice = false;
     var resumeVoice = true;
     try {
-      if (manual) {
-        pausedVoice = await _pauseVoiceLoopForUpdate();
-        _setStatus(s.checkingUpdate);
-      }
-
-      final check = await updateService.checkForUpdate();
-      if (check.error) {
-        if (manual) await speak(s.updateCheckFailed);
-        return;
-      }
-      final info = check.info;
-      if (info == null) {
-        if (manual) await speak(s.programUpToDate);
-        return;
-      }
-
-      if (!pausedVoice) {
-        pausedVoice = await _pauseVoiceLoopForUpdate();
-      }
+      pausedVoice = await pauseVoiceLoop();
       if (!await updateService.canInstallPackages()) {
         await speak(s.allowInstallUnknown);
         await updateService.openInstallSettings();
-        // الإعدادات في المقدمة الآن؛ فحص الرجوع سيكمل عند العودة.
+        // الإعدادات في المقدمة؛ الزر يبقى ظاهراً للضغط بعد الرجوع.
+        _resumeVoiceOnReturn = pausedVoice;
         resumeVoice = false;
         return;
       }
-
-      await speak(s.updateAvailable);
       updateProgress = 0;
       _setStatus('${s.downloadingUpdate} 0%');
       final ok = await updateService.downloadAndInstall(
@@ -113,6 +129,7 @@ class AppController extends ChangeNotifier {
       if (ok) {
         // شاشة مثبّت أندرويد في المقدمة، وضغطة «تثبيت» فيها إجبارية.
         _setStatus(s.updateInstallerOpened);
+        _resumeVoiceOnReturn = pausedVoice;
         resumeVoice = false;
       } else {
         await speak(s.updateDownloadFailed);
@@ -127,9 +144,29 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  /// يوقف الاستماع وينتظر خروج الحلقة قبل كلام/تنزيل التحديث.
-  /// يرجع true إن كانت الحلقة شغالة ويجب استئنافها لاحقاً عند الاقتضاء.
-  Future<bool> _pauseVoiceLoopForUpdate() async {
+  /// عند الرجوع للتطبيق: إعادة تحميل جهات الاتصال إن مُنح الإذن
+  /// (بلا نافذة مفاجئة)، فحص تحديث صامت، واستئناف الصوت إن كان
+  /// موقوفاً من أجل إعدادات التثبيت أو المثبّت. لا تتكرر التحية.
+  Future<void> onResumed() async {
+    await refreshContacts();
+    await checkForUpdateOnLaunch();
+    if (_resumeVoiceOnReturn) {
+      _resumeVoiceOnReturn = false;
+      if (_voiceLoopDesired && !voiceLoopRunning) {
+        unawaited(startVoiceLoop(greet: false));
+      }
+    }
+  }
+
+  /// إعادة قراءة جهات الاتصال بعد منح الإذن، بلا طلب جديد.
+  Future<void> refreshContacts() async {
+    contactsPermissionMissing = !await contacts.load(request: false);
+    notifyListeners();
+  }
+
+  /// يوقف الاستماع وينتظر خروج الحلقة، مع بقاء رغبة المستخدم كما هي.
+  /// يرجع true إن كانت الحلقة شغالة فعلاً.
+  Future<bool> pauseVoiceLoop() async {
     if (!voiceLoopRunning) return false;
     voiceLoopRunning = false;
     notifyListeners();
@@ -137,6 +174,13 @@ class AppController extends ChangeNotifier {
     await voice.stopSpeaking();
     await _voiceLoopFuture;
     return true;
+  }
+
+  /// استئناف بعد شاشة الأذونات إن كانت الحلقة مطلوبة أصلاً.
+  void resumeVoiceLoopIfDesired() {
+    if (_voiceLoopDesired && !voiceLoopRunning) {
+      unawaited(startVoiceLoop(greet: false));
+    }
   }
 
   Future<void> init() async {
@@ -254,6 +298,21 @@ class AppController extends ChangeNotifier {
         }
         _awaitingName = false;
         await searchAndCall(cmd.arg ?? text);
+      case Intent.closeApp:
+        await speak(s.closingApp);
+        _voiceLoopDesired = false;
+        voiceLoopRunning = false;
+        await voice.stopListening();
+        await voice.stopSpeaking();
+        notifyListeners();
+        await _closeApp();
+      case Intent.openSettings:
+        await speak(s.openingSettings);
+        // نخرج من حلقة الصوت أولاً حتى لا تنتظر الشاشة الحلقة التي
+        // فتحتها؛ الرجوع من الشاشة يستأنف الاستماع بلا تحية.
+        voiceLoopRunning = false;
+        notifyListeners();
+        onOpenSettingsRequest?.call();
       case Intent.unsupported:
         await speak(s.contactsOnly);
       case Intent.unknown:

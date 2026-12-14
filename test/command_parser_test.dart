@@ -52,10 +52,18 @@ void main() {
         'افتح الكشاف',
         'ارفع الصوت',
         'غير اللغة للإنجليزية',
-        'افتح الإعدادات',
         'مساعدة',
       ]) {
         expect(CommandParser.parse(text).intent, Intent.unsupported,
+            reason: text);
+      }
+    });
+    test('اقفل مبصر وافتح الإعدادات قبل الأسماء', () {
+      for (final text in ['اقفل مبصر', 'أغلق المُبصر', 'اقفل التطبيق']) {
+        expect(CommandParser.parse(text).intent, Intent.closeApp, reason: text);
+      }
+      for (final text in ['افتح الإعدادات', 'الاعدادات', 'افتح اعدادات']) {
+        expect(CommandParser.parse(text).intent, Intent.openSettings,
             reason: text);
       }
     });

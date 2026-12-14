@@ -46,13 +46,12 @@ class _MubserAppState extends State<MubserApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// عند الرجوع للتطبيق (مثلاً بعد تفعيل "التثبيت من مصادر غير معروفة"
-  /// في الإعدادات): أعد فحص التحديث فوراً، فيبدأ التنزيل مباشرة دون
-  /// انتظار إعادة فتح التطبيق أو أمر صوتي.
+  /// عند الرجوع للتطبيق: إعادة قراءة جهات الاتصال إن مُنح الإذن،
+  /// وفحص تحديث صامت يُظهر الزر فقط إن وُجدت نسخة أحدث.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(widget.controller.checkForUpdateOnLaunch());
+      unawaited(widget.controller.onResumed());
     }
   }
 

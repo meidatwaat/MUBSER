@@ -275,7 +275,11 @@ class MainActivity : FlutterActivity() {
                 contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             ) ?: return false
-            enabledServices.contains("$packageName/${VolumeKeyService::class.java.name}")
+            // النظام قد يختصر اسم الخدمة إلى package/.VolumeKeyService
+            enabledServices.split(':').any {
+                it == "$packageName/${VolumeKeyService::class.java.name}" ||
+                    it == "$packageName/.VolumeKeyService"
+            }
         } catch (e: Exception) {
             false
         }

@@ -76,10 +76,11 @@ void main() {
     }
     expect(find.text('مُبصر'), findsWidgets);
     expect(find.byIcon(Icons.mic), findsOneWidget);
-    // خيار واحد فقط: لا أزرار واتساب أو تطبيقات أو إعدادات.
+    // ميزة واحدة، مع أيقونة إعدادات للأذونات وبلا زر تحديث ما لا توجد نسخة.
     expect(find.byIcon(Icons.chat), findsNothing);
     expect(find.byIcon(Icons.apps), findsNothing);
-    expect(find.byIcon(Icons.settings), findsNothing);
+    expect(find.byIcon(Icons.settings), findsOneWidget);
+    expect(find.byIcon(Icons.system_update), findsNothing);
     expect(find.text('ابحث في جهات الاتصال واتصل'), findsOneWidget);
   });
 }

@@ -103,17 +103,35 @@ void main() {
     }
   }
 
-  test('الزر بلا تحديث: يقول البرنامج محدث ويستأنف الاستماع', () async {
+  test('بلا تحديث أو بخطأ شبكة: لا زر ولا كلام ولا تنزيل', () async {
+    await c.checkForUpdateOnLaunch();
+    expect(c.availableUpdate, isNull);
+    update.result = (info: null, error: true);
+    await c.checkForUpdateOnLaunch();
+    expect(c.availableUpdate, isNull);
+    expect(voice.spoken, isEmpty);
+    expect(update.downloaded, isEmpty);
+  });
+
+  test('نسخة أحدث: إعلان مرة واحدة وبلا تنزيل قبل الضغط', () async {
     voice.blockListening = true;
     unawaited(c.startVoiceLoop());
     await flush();
-    expect(voice.listenCalls, 1);
-
-    await c.checkForUpdateManually();
+    update.result = (
+      info: const UpdateInfo(tag: 'v1.0.8+9', apkUrl: 'https://x/MUBSER.apk'),
+      error: false,
+    );
+    await c.checkForUpdateOnLaunch();
+    await flush();
+    await c.checkForUpdateOnLaunch();
     await flush();
 
-    expect(voice.spoken, contains('البرنامج محدث'));
-    expect(voice.listenCalls, 2, reason: 'الحلقة استؤنفت بعد الفحص');
+    expect(c.availableUpdate?.tag, 'v1.0.8+9');
+    expect(update.downloaded, isEmpty, reason: 'لا تنزيل قبل ضغطة الزر');
+    expect(
+      voice.spoken.where((t) => t.contains('يوجد تحديث جديد')).length,
+      1,
+    );
     expect(
       voice.spoken
           .where(
@@ -125,64 +143,54 @@ void main() {
     await c.stopVoiceLoop();
   });
 
-  test('خطأ الشبكة في الفحص اليدوي له رسالة عربية واضحة', () async {
-    update.result = (info: null, error: true);
-    await c.checkForUpdateManually();
-    expect(voice.spoken.last, contains('مش قادر أفحص التحديث'));
-    expect(voice.spoken.last, contains('تأكد من الإنترنت'));
-  });
-
-  test('الفحص التلقائي صامت بلا تحديث أو عند الخطأ', () async {
-    await c.checkForUpdateOnLaunch();
-    update.result = (info: null, error: true);
-    await c.checkForUpdateOnLaunch();
-    expect(voice.spoken, isEmpty);
-  });
-
-  test('نسخة أحدث: تنزيل مع تقدم ثم مثبّت أندرويد بضغطة تثبيت', () async {
+  test('ضغطة الزر: تنزيل مع تقدم ثم مثبّت أندرويد', () async {
     update.result = (
-      info: const UpdateInfo(tag: 'v1.0.7+8', apkUrl: 'https://x/MUBSER.apk'),
+      info: const UpdateInfo(tag: 'v1.0.8+9', apkUrl: 'https://x/MUBSER.apk'),
       error: false,
     );
     await c.checkForUpdateOnLaunch();
+    await c.installAvailableUpdate();
     expect(update.downloaded, ['https://x/MUBSER.apk']);
-    expect(voice.spoken.single, contains('هنزلها دلوقتي'));
-    expect(voice.spoken.single, contains('اضغط تثبيت'));
     expect(c.status, contains('فتحت شاشة التثبيت'));
     expect(c.updateRunning, isFalse);
     expect(c.updateProgress, isNull);
   });
 
-  test('حارس التكرار: فحص تلقائي ويدوي متزامنان لا يتكرران', () async {
+  test('حارس التكرار: فحصان متزامنان لا يتكرران', () async {
     update.gate = Completer<void>();
-    final first = c.checkForUpdateManually();
+    final first = c.checkForUpdateOnLaunch();
     await flush();
-    await c.checkForUpdateManually();
     await c.checkForUpdateOnLaunch();
     expect(update.checkCalls, 1);
-    expect(c.updateRunning, isTrue);
     update.gate!.complete();
     await first;
     expect(update.checkCalls, 1);
     expect(c.updateRunning, isFalse);
   });
 
-  testWidgets('زر تحديث البرنامج ظاهر ويعمل', (tester) async {
+  testWidgets('الزر مخفي بلا تحديث ويظهر برقم النسخة معه', (tester) async {
     final v = FakeVoice(available: false);
     final controller = makeController(v);
     await tester.pumpWidget(
       MaterialApp(home: HomeScreen(controller: controller)),
     );
     await tester.pump();
+    expect(find.byIcon(Icons.settings), findsOneWidget);
+    expect(find.textContaining('تحديث البرنامج'), findsNothing);
+    expect(find.byIcon(Icons.system_update), findsNothing);
 
-    expect(find.text('تحديث البرنامج'), findsOneWidget);
-    expect(find.byIcon(Icons.system_update), findsOneWidget);
-    await tester.tap(find.text('تحديث البرنامج'));
+    update.result = (
+      info: const UpdateInfo(tag: 'v1.0.8+9', apkUrl: 'https://x/MUBSER.apk'),
+      error: false,
+    );
+    await controller.checkForUpdateOnLaunch();
+    await tester.pump();
+    expect(find.text('تحديث البرنامج 1.0.8'), findsOneWidget);
+    expect(update.downloaded, isEmpty);
+
+    await tester.tap(find.text('تحديث البرنامج 1.0.8'));
     await tester.pump();
     await tester.pump();
-
-    expect(update.checkCalls, 1);
-    expect(v.spoken, contains('البرنامج محدث'));
-    expect(find.text('البرنامج محدث'), findsOneWidget);
+    expect(update.downloaded, ['https://x/MUBSER.apk']);
   });
 }

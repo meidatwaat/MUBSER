@@ -6,9 +6,10 @@ void main() {
     expect(const Strings().welcome,
         'السلام عليكم ورحمة الله وبركاته، أنا مساعدك، جاهز');
   });
-  test('رسالة إذن جهات الاتصال صريحة وبلا خيار إعدادات', () {
+  test('رسالة إذن جهات الاتصال تدل على أيقونة الإعدادات', () {
     final text = const Strings().contactsPermissionNeeded;
     expect(text, contains('جهات الاتصال مش متاحة'));
-    expect(text, isNot(contains('افتح الإعدادات')));
+    expect(text, contains('أيقونة الإعدادات'));
+    expect(const Strings().settingsAndPermissions, 'الإعدادات والأذونات');
   });
 }

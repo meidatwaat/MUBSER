@@ -24,6 +24,12 @@ enum Intent {
   /// «كمل».
   continueReading,
 
+  /// «اقفل مبصر».
+  closeApp,
+
+  /// «افتح الإعدادات» — شاشة الإعدادات والأذونات داخل التطبيق.
+  openSettings,
+
   /// أمر خارج النطاق الحالي (واتساب، تطبيقات، إعدادات...).
   unsupported,
 
@@ -50,8 +56,6 @@ class CommandParser {
     'واي فاي',
     'بلوتوث',
     'كشاف',
-    'الاعدادات',
-    'اعدادات',
     'بيانات الهاتف',
     'غير اللغه',
     'حدث التطبيق',
@@ -67,6 +71,17 @@ class CommandParser {
         );
     final text = normalizeArabic(cleaned);
     if (text.isEmpty) return const ParsedCommand(Intent.unknown);
+
+    // «اقفل مبصر» و«افتح الإعدادات» قبل أي شيء، حتى لا يتحولا
+    // لاسم شخص أو أمر خارج النطاق.
+    if (RegExp(
+      r'^(اقفل|اغلق|سكر|قفل|اخرج من|انهي|وقف)( لي)? (المبصر|مبصر|التطبيق|البرنامج)$',
+    ).hasMatch(text)) {
+      return const ParsedCommand(Intent.closeApp);
+    }
+    if (text.contains('اعدادات')) {
+      return const ParsedCommand(Intent.openSettings);
+    }
 
     // «كمل» أولاً حتى تعمل أثناء قراءة القائمة.
     if (text == 'كمل' ||

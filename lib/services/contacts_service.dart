@@ -30,9 +30,18 @@ class ContactsService {
     return status.isGranted;
   }
 
-  Future<bool> load() async {
+  /// [request] false عند الرجوع للتطبيق: نعيد التحميل إن كان الإذن
+  /// ممنوحاً، من غير نافذة إذن مفاجئة.
+  Future<bool> load({bool request = true}) async {
     try {
-      final granted = await FlutterContacts.requestPermission();
+      if (!request && !(await Permission.contacts.status).isGranted) {
+        _loaded = false;
+        return false;
+      }
+      // readonly ضرورية: الافتراضي في flutter_contacts يطلب أيضاً
+      // WRITE_CONTACTS، وهو غير معلن في المانيفست لأن التطبيق يقرأ فقط،
+      // فكان الطلب يرجع false دائماً وتبدو جهات الاتصال غير متاحة.
+      final granted = await FlutterContacts.requestPermission(readonly: true);
       if (!granted) return false;
       final list = await FlutterContacts.getContacts(
         withProperties: true,
