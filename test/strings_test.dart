@@ -2,21 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mubser/l10n/strings.dart';
 
 void main() {
-  test('welcome — تحية الفتح قصيرة ولا تسرد القائمة كلها', () {
-    final ar = const Strings('ar').welcome;
-    expect(ar, contains('السلام عليكم'));
-    expect(ar, contains('أنا مساعدك'));
-    expect(ar, contains('جاهز'));
-    // لا يسرد أوامر القائمة عند الفتح
-    expect(ar, isNot(contains('افتح قائمة الاتصال')));
-    expect(ar, isNot(contains('واتساب')));
-    final en = const Strings('en').welcome;
-    expect(en, isNot(contains('open the contacts')));
+  test('تحية الفتح بالضبط فقط', () {
+    expect(const Strings().welcome,
+        'السلام عليكم ورحمة الله وبركاته، أنا مساعدك، جاهز');
   });
-
-  test('contactsPermissionNeeded — يرشد المستخدم لإعدادات الإذن', () {
-    final ar = const Strings('ar').contactsPermissionNeeded;
-    expect(ar, contains('جهات الاتصال'));
-    expect(ar, contains('الإعدادات'));
+  test('رسالة إذن جهات الاتصال صريحة وبلا خيار إعدادات', () {
+    final text = const Strings().contactsPermissionNeeded;
+    expect(text, contains('جهات الاتصال مش متاحة'));
+    expect(text, isNot(contains('افتح الإعدادات')));
   });
 }

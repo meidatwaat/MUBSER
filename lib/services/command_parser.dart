@@ -1,454 +1,197 @@
 import 'text_utils.dart';
 
-/// الأوامر الصوتية التي يفهمها مُبصر (عربي + إنجليزي).
-/// هذا الملف Dart خالص (بدون أي اعتماد على Flutter) ليسهل اختباره.
+/// نوايا مُبصر في نسخة جهات الاتصال فقط.
+/// لا توجد نية لبحث الإنترنت أو واتساب أو التطبيقات أو خصائص الهاتف.
 enum Intent {
-  callContact, // اتصل بـ <اسم>
-  listContacts, // افتح قائمة الاتصال / اعرض جهات الاتصال
-  searchContact, // ابحث عن <اسم> في جهات الاتصال (أو اسأل عن الاسم)
-  readContacts, // اقرأ القائمة / اقرأ جهات الاتصال
-  endCall, // انهي المكالمة / اقفل المكالمة
-  readWhatsapp, // اقرأ رسائل واتساب
-  readWhatsappSenders, // اقرأ أسماء الواتساب
-  readUnreadWhatsapp, // اقرأ رسائل واتساب غير المقروءة
-  searchWhatsappContact, // ابحث في الواتساب عن <اسم>
-  openWhatsapp, // افتح واتساب
-  openApp, // افتح <تطبيق>
-  openWebsite, // افتح موقع <اسم> / افتح يوتيوب
-  searchWeb, // ابحث عن <شيء> / دور على
-  toggleFeature, // شغل/اطفي الواي فاي، البلوتوث، الكشاف، البيانات، الصوت
-  changeLanguage, // غير اللغة لـ <لغة>
-  setRate, // تكلم أسرع / أبطأ
-  checkUpdate, // حدّث التطبيق / فيه تحديث؟
-  help, // المساعدة / ايه اللي تقدر تعمله
-  repeat, // عيد / كرر
-  goHome, // الرئيسية / رجوع
-  time, // الساعة كام
-  date, // النهاردة ايه / التاريخ
-  openSettings, // افتح الإعدادات
+  /// «ابحث عن X» — بحث في جهات الاتصال فقط.
+  searchContact,
+
+  /// «اتصل بـ X» / «كلم X».
+  callContact,
+
+  /// اسم مجرد، أو اختيار بالرقم/الاسم أثناء انتظار اختيار.
+  bareName,
+
+  /// «ابحث عن» أو «اتصل» بدون اسم — نسأل: ابحث عن مين؟
+  searchPrompt,
+
+  /// «افتح قائمة الاتصال».
+  listContacts,
+
+  /// «اقرأ القائمة».
+  readContacts,
+
+  /// «كمل».
+  continueReading,
+
+  /// أمر خارج النطاق الحالي (واتساب، تطبيقات، إعدادات...).
+  unsupported,
+
   unknown,
 }
 
 class ParsedCommand {
   final Intent intent;
-  final String? arg; // الاسم / التطبيق / موضوع البحث
-  final bool? enable; // للتشغيل/الإيقاف
-  final String? langCode; // لتغيير اللغة: ar, en, fr...
-
-  const ParsedCommand(this.intent, {this.arg, this.enable, this.langCode});
-
-  @override
-  String toString() =>
-      'ParsedCommand($intent, arg=$arg, enable=$enable, lang=$langCode)';
+  final String? arg;
+  const ParsedCommand(this.intent, {this.arg});
 }
 
-/// أسماء الميزات التي يمكن تشغيلها/إيقافها بالصوت.
-enum Feature { wifi, bluetooth, flashlight, mobileData, volumeUp, volumeDown }
-
-const Map<String, Feature> _featureKeywords = {
-  'واي فاي': Feature.wifi,
-  'وايفاي': Feature.wifi,
-  'wifi': Feature.wifi,
-  'wi-fi': Feature.wifi,
-  'الواي فاي': Feature.wifi,
-  'بلوتوث': Feature.bluetooth,
-  'bluetooth': Feature.bluetooth,
-  'البلوتوث': Feature.bluetooth,
-  'كشاف': Feature.flashlight,
-  'الكشاف': Feature.flashlight,
-  'فلاش': Feature.flashlight,
-  'الفلاش': Feature.flashlight,
-  'flashlight': Feature.flashlight,
-  'torch': Feature.flashlight,
-  'بيانات': Feature.mobileData,
-  'البيانات': Feature.mobileData,
-  'data': Feature.mobileData,
-  'mobile data': Feature.mobileData,
-};
-
-/// تطبيقات معروفة: اسم -> (اسم الحزمة على أندرويد، رابط بديل).
-const Map<String, ({String androidPackage, String? urlScheme})>
-    knownApps = {
-  'يوتيوب': (
-    androidPackage: 'com.google.android.youtube',
-    urlScheme: 'https://www.youtube.com',
-  ),
-  'youtube': (
-    androidPackage: 'com.google.android.youtube',
-    urlScheme: 'https://www.youtube.com',
-  ),
-  'واتساب': (
-    androidPackage: 'com.whatsapp',
-    urlScheme: 'https://wa.me/',
-  ),
-  'whatsapp': (
-    androidPackage: 'com.whatsapp',
-    urlScheme: 'https://wa.me/',
-  ),
-  'فيسبوك': (
-    androidPackage: 'com.facebook.katana',
-    urlScheme: 'https://www.facebook.com',
-  ),
-  'facebook': (
-    androidPackage: 'com.facebook.katana',
-    urlScheme: 'https://www.facebook.com',
-  ),
-  'خرائط': (
-    androidPackage: 'com.google.android.apps.maps',
-    urlScheme: 'https://maps.google.com',
-  ),
-  'maps': (
-    androidPackage: 'com.google.android.apps.maps',
-    urlScheme: 'https://maps.google.com',
-  ),
-  'جوجل': (
-    androidPackage: 'com.google.android.googlequicksearchbox',
-    urlScheme: 'https://www.google.com',
-  ),
-  'google': (
-    androidPackage: 'com.google.android.googlequicksearchbox',
-    urlScheme: 'https://www.google.com',
-  ),
-  'كاميرا': (
-    androidPackage: 'com.android.camera',
-    urlScheme: null,
-  ),
-  'camera': (
-    androidPackage: 'com.android.camera',
-    urlScheme: null,
-  ),
-  'كروم': (
-    androidPackage: 'com.android.chrome',
-    urlScheme: 'https://www.google.com',
-  ),
-  'chrome': (
-    androidPackage: 'com.android.chrome',
-    urlScheme: 'https://www.google.com',
-  ),
-  'تيك توك': (
-    androidPackage: 'com.zhiliaoapp.musically',
-    urlScheme: 'https://www.tiktok.com',
-  ),
-  'tiktok': (
-    androidPackage: 'com.zhiliaoapp.musically',
-    urlScheme: 'https://www.tiktok.com',
-  ),
-  'انستجرام': (
-    androidPackage: 'com.instagram.android',
-    urlScheme: 'https://www.instagram.com',
-  ),
-  'instagram': (
-    androidPackage: 'com.instagram.android',
-    urlScheme: 'https://www.instagram.com',
-  ),
-};
-
-/// اللغات التي يمكن التبديل إليها بالصوت: كلمة -> رمز اللغة.
-const Map<String, String> languageKeywords = {
-  'عربي': 'ar',
-  'العربية': 'ar',
-  'arabic': 'ar',
-  'انجليزي': 'en',
-  'انجليزية': 'en',
-  'الإنجليزية': 'en',
-  'english': 'en',
-  'فرنسي': 'fr',
-  'الفرنسية': 'fr',
-  'french': 'fr',
-  'اسباني': 'es',
-  'spanish': 'es',
-  'الماني': 'de',
-  'german': 'de',
-  'تركي': 'tr',
-  'turkish': 'tr',
-  'اوردو': 'ur',
-  'urdu': 'ur',
-  'فارسي': 'fa',
-  'persian': 'fa',
-  'هندي': 'hi',
-  'hindi': 'hi',
-};
-
+/// فهم الكلام العربي الطبيعي لخيار واحد: البحث في جهات الاتصال والاتصال.
 class CommandParser {
-  static ParsedCommand parse(String rawText) {
-    final text = rawText.trim();
-    // "الواتس اب" (بمسافة) و"whats app" يعاملان مثل "الواتساب"
-    final n = normalizeArabic(text)
-        .replaceAll('الواتس اب', 'الواتساب')
-        .replaceAll('whats app', 'whatsapp');
+  static const _unsupportedWords = [
+    'واتساب',
+    'واتس اب',
+    'يوتيوب',
+    'فيسبوك',
+    'جوجل',
+    'الانترنت',
+    'النت',
+    'الواي فاي',
+    'واي فاي',
+    'بلوتوث',
+    'كشاف',
+    'الاعدادات',
+    'اعدادات',
+    'بيانات الهاتف',
+    'غير اللغه',
+    'حدث التطبيق',
+    'مساعده',
+    'الساعه',
+  ];
 
-    // --- تحديث التطبيق ---
-    if (_containsAny(n, [
-      'حدث التطبيق',
-      'تحقق من التحديث',
-      'فيه تحديث',
-      'تحديث التطبيق',
-      'check for update',
-      'update app',
-      'update the app',
-    ])) {
-      return const ParsedCommand(Intent.checkUpdate);
-    }
+  static ParsedCommand parse(String raw) {
+    // إزالة التطويل (بـ) وعلامات الترقيم قبل التطبيع.
+    final cleaned = raw.replaceAll('ـ', '').replaceAll(
+          RegExp(r'[؟?!.،,:;؛"]'),
+          ' ',
+        );
+    final text = normalizeArabic(cleaned);
+    if (text.isEmpty) return const ParsedCommand(Intent.unknown);
 
-    // --- مساعدة ---
-    if (_containsAny(n, [
-      'مساعده',
-      'مساعدة',
-      'ايه اللي تقدر تعمله',
-      'ماذا تستطيع',
-      'help',
-      'what can you do',
-    ])) {
-      return const ParsedCommand(Intent.help);
-    }
-
-    // --- كرر ---
-    if (_containsAny(n, ['عيد', 'كرر', 'قول تاني', 'repeat', 'say again'])) {
-      return const ParsedCommand(Intent.repeat);
-    }
-
-    // --- الرئيسية ---
-    if (_containsAny(n, ['الرئيسيه', 'رجوع', 'home', 'main menu', 'go home'])) {
-      return const ParsedCommand(Intent.goHome);
+    // «كمل» أولاً حتى تعمل أثناء قراءة القائمة.
+    if (text == 'كمل' ||
+        text == 'التالي' ||
+        text == 'more' ||
+        text == 'next' ||
+        text.startsWith('كمل ')) {
+      return const ParsedCommand(Intent.continueReading);
     }
 
-    // --- الساعة / التاريخ ---
-    if (_containsAny(n, ['الساعه كام', 'كم الساعه', 'what time', 'time is it'])) {
-      return const ParsedCommand(Intent.time);
-    }
-    if (_containsAny(n, ['النهارده ايه', 'التاريخ', 'what date', "what's the date"])) {
-      return const ParsedCommand(Intent.date);
-    }
+    final mentionsContacts = text.contains('قايمه الاتصال') ||
+        text.contains('جهات الاتصال') ||
+        text.contains('دفتر الهاتف') ||
+        text.contains('القايمه');
 
-    // --- تغيير اللغة ---
-    if (n.contains('غير اللغه') ||
-        n.contains('بدل اللغه') ||
-        n.contains('change language') ||
-        n.contains('switch language')) {
-      for (final e in languageKeywords.entries) {
-        if (n.contains(normalizeArabic(e.key))) {
-          return ParsedCommand(Intent.changeLanguage, langCode: e.value);
-        }
-      }
-      return const ParsedCommand(Intent.changeLanguage);
-    }
-    // "تكلم عربي / speak english" بدون كلمة "غير"
-    if (n.startsWith('تكلم ') || n.startsWith('speak ')) {
-      for (final e in languageKeywords.entries) {
-        if (n.contains(normalizeArabic(e.key))) {
-          return ParsedCommand(Intent.changeLanguage, langCode: e.value);
-        }
-      }
-    }
-
-    // --- سرعة الكلام ---
-    if (_containsAny(n, ['تكلم اسرع', 'اتكلم اسرع', 'speak faster'])) {
-      return const ParsedCommand(Intent.setRate, arg: 'faster');
-    }
-    if (_containsAny(n, ['تكلم ابطا', 'اتكلم ابطا', 'speak slower'])) {
-      return const ParsedCommand(Intent.setRate, arg: 'slower');
-    }
-
-    // --- إنهاء المكالمة (قبل تشغيل/إيقاف الميزات: "اقفل" كلمة إيقاف) ---
-    if (_containsAny(n, [
-      'انهي المكالمه',
-      'انهاء المكالمه',
-      'اقفل المكالمه',
-      'end call',
-      'hang up',
-    ])) {
-      return const ParsedCommand(Intent.endCall);
-    }
-
-    // --- واتساب: الرسائل غير المقروءة (قبل القراءة العامة) ---
-    if (n.contains(normalizeArabic('غير المقروءة')) &&
-        _containsAny(n, ['واتساب', 'whatsapp', 'رسايل'])) {
-      return const ParsedCommand(Intent.readUnreadWhatsapp);
-    }
-
-    // --- واتساب: قراءة أسماء المرسلين ---
-    if (_containsAny(n, [
-      'اقرا اسماء الواتساب',
-      'اسماء الواتساب',
-      'read whatsapp names',
-      'whatsapp names',
-      'whatsapp senders',
-    ])) {
-      return const ParsedCommand(Intent.readWhatsappSenders);
-    }
-
-    // --- واتساب: قراءة الرسائل ---
-    if (_containsAny(n, [
-      'اقرا رسايل الواتساب',
-      'اقرا رسائل الواتساب',
-      'اقرا الواتساب',
-      'رسايل الواتساب',
-      'رسائل الواتساب',
-      'read whatsapp messages',
-      'whatsapp messages',
-      'read my whatsapp',
-    ])) {
-      return const ParsedCommand(Intent.readWhatsapp);
-    }
-
-    // --- واتساب: فتح التطبيق ---
-    if (_containsAny(n, [
-      'افتح الواتساب',
-      'شغل الواتساب',
-      'open whatsapp',
-    ])) {
-      return const ParsedCommand(Intent.openWhatsapp);
-    }
-
-    // --- واتساب: ابحث عن شخص وافتح محادثته ---
-    final waSearchMatch = RegExp(
-      r'^(ابحث في الواتساب عن|دور في الواتساب علي|ابحث في واتساب عن)\s+(.+)$',
-    ).firstMatch(n);
-    if (waSearchMatch != null) {
-      final name = waSearchMatch.group(2)!.trim();
-      if (name.isNotEmpty) {
-        return ParsedCommand(Intent.searchWhatsappContact, arg: name);
-      }
-    }
-
-    // --- جهات الاتصال: قراءة القائمة بصوت عالٍ (قبل عرض القائمة) ---
-    if (_containsAny(n, [
-      'اقرا القايمه',
-      'اقرا قايمه الاتصال',
-      'اقرا جهات الاتصال',
-      'اقرا الاسماء',
-      'اقرا قايمه الاسماء',
-      'read contacts list',
-      'read the contacts',
-    ])) {
+    if (text.contains('اقرا') && mentionsContacts) {
       return const ParsedCommand(Intent.readContacts);
     }
-
-    // --- جهات الاتصال: فتح القائمة ---
-    if (_containsAny(n, [
-      'افتح قايمه الاتصال',
-      'قايمه الاتصال',
-      'افتح جهات الاتصال',
-      'اعرض جهات الاتصال',
-      'جهات الاتصال',
-      'الاسماء',
-      'دفتر الهاتف',
-      'دفتر التليفون',
-      'مين عندي',
-      'show contacts',
-      'list contacts',
-      'open contacts',
-      'contacts',
-    ])) {
+    if (mentionsContacts) {
       return const ParsedCommand(Intent.listContacts);
     }
 
-    // --- "ابحث عن" بدون اسم: اسأل عن الاسم أولاً ---
-    if (n == 'ابحث عن' || n == 'دور علي' || n == 'ابحث' || n == 'دور') {
-      return const ParsedCommand(Intent.searchContact);
+    // أوامر خارج خيار جهات الاتصال لا تتحول أبداً لبحث إنترنت
+    // ولا تُطابَق تقريبياً مع اسم شخص.
+    if (_unsupportedWords.any(text.contains) ||
+        text.startsWith('افتح ') ||
+        text.startsWith('شغل ') ||
+        text.startsWith('اطفي ') ||
+        text.startsWith('اقفل ') ||
+        text.startsWith('ارفع ') ||
+        text.startsWith('وطي ') ||
+        text.startsWith('خفض ') ||
+        text.startsWith('انهي ') ||
+        text.startsWith('تكلم ') ||
+        text == 'النهارده ايه') {
+      return const ParsedCommand(Intent.unsupported);
     }
 
-    // --- اتصال: "اتصل بـ <اسم>" / "اتصل ب <اسم>" / "call <name>" ---
-    // ملاحظة: الباء قد تكون ملتصقة بالاسم (بأحمد) أو منفصلة (ب أحمد)
-    final callMatch = RegExp(
-      r'^(اتصل بـ?|اتصلي بـ?|call|اتصل)\s*(.+)$',
-    ).firstMatch(n);
-    if (callMatch != null) {
-      final name = callMatch.group(2)!.trim();
-      if (name.isNotEmpty) {
-        return ParsedCommand(Intent.callContact, arg: name);
+    if (const {
+      'ابحث',
+      'ابحث عن',
+      'دور',
+      'دور علي',
+      'اتصل',
+      'اتصل ب',
+      'كلم',
+    }.contains(text)) {
+      return const ParsedCommand(Intent.searchPrompt);
+    }
+
+    final search = RegExp(
+      r'^(?:ابحث عن|ابحث|دور علي|دور عن|فتش عن)\s+(.+)$',
+    ).firstMatch(text);
+    if (search != null) {
+      return ParsedCommand(Intent.searchContact, arg: search.group(1));
+    }
+
+    if (text.startsWith('اتصل ') || text.startsWith('كلم ')) {
+      var rest = text.substring(text.indexOf(' ') + 1).trim();
+      if (rest.startsWith('ب ')) {
+        rest = rest.substring(2).trim();
+      } else if (rest.startsWith('علي ')) {
+        rest = rest.substring(4).trim();
+      } else if (text.startsWith('اتصل ') &&
+          rest.startsWith('ب') &&
+          rest.length > 1) {
+        // «اتصل بأحمد» بعد إزالة التطويل تصبح «اتصل باحمد».
+        rest = rest.substring(1).trim();
       }
+      if (rest.isEmpty) return const ParsedCommand(Intent.searchPrompt);
+      return ParsedCommand(Intent.callContact, arg: rest);
     }
 
-    // --- تشغيل/إيقاف ميزة ---
-    final onOff = _parseToggle(n);
-    if (onOff != null) return onOff;
-
-    // --- الإعدادات ---
-    if (_containsAny(n, ['افتح الاعدادات', 'الاعدادات', 'open settings', 'settings'])) {
-      return const ParsedCommand(Intent.openSettings);
-    }
-
-    // --- بحث في النت ---
-    final searchMatch = RegExp(
-      r'^(ابحث عن|دور علي|دور على|ابحث|search for|search|google)\s+(.+)$',
-    ).firstMatch(n);
-    if (searchMatch != null) {
-      return ParsedCommand(Intent.searchWeb, arg: searchMatch.group(2)!.trim());
-    }
-
-    // --- فتح تطبيق / موقع: "افتح <شيء>" / "open <thing>" ---
-    final openMatch = RegExp(r'^(افتح|شغل|open|launch)\s+(.+)$').firstMatch(n);
-    if (openMatch != null) {
-      final target = openMatch.group(2)!.trim();
-      var key = normalizeArabic(target);
-      // "اليوتيوب" -> "يوتيوب": أداة التعريف لا تغيّر التطبيق
-      if (key.startsWith('ال')) key = key.substring(2);
-      if (knownApps.containsKey(key)) {
-        return ParsedCommand(Intent.openApp, arg: key);
-      }
-      // موقع ويب معروف بالاسم (فيسبوك، يوتيوب...) أو أي اسم آخر -> بحث/موقع
-      return ParsedCommand(Intent.openWebsite, arg: target);
-    }
-
-    return const ParsedCommand(Intent.unknown);
+    // أي كلام آخر هو اسم شخص نبحث عنه في جهات الاتصال فقط.
+    return ParsedCommand(Intent.bareName, arg: text);
   }
+}
 
-  /// "شغل الواي فاي" / "اطفي البلوتوث" / "ارفع الصوت" / "وطي الصوت"
-  static ParsedCommand? _parseToggle(String n) {
-    // الصوت: رفع/خفض (أوامر خاصة بلا شغل/اطفي)
-    if (n.contains('الصوت') || n.contains('volume') || n.contains('صوت')) {
-      if (_containsAny(n, ['ارفع', 'علي', 'زود', 'up', 'louder', 'raise'])) {
-        return const ParsedCommand(Intent.toggleFeature, arg: 'volumeUp');
-      }
-      if (_containsAny(n, ['وطي', 'نزل', 'قلل', 'down', 'lower', 'quieter'])) {
-        return const ParsedCommand(Intent.toggleFeature, arg: 'volumeDown');
-      }
-    }
-
-    final isOn = _containsAny(n, [
-      'شغل',
-      'افتح',
-      'فعل',
-      'turn on',
-      'enable',
-      'switch on',
-    ]);
-    final isOff = _containsAny(n, [
-      'اطفي',
-      'اطفئ',
-      'اقفل',
-      'اوقف',
-      'turn off',
-      'disable',
-      'switch off',
-    ]);
-    if (!isOn && !isOff) return null;
-
-    for (final e in _featureKeywords.entries) {
-      if (n.contains(normalizeArabic(e.key))) {
-        return ParsedCommand(
-          Intent.toggleFeature,
-          arg: e.key,
-          enable: isOn,
-        );
-      }
-    }
-    return null;
+/// اختيار بالرقم من الكلام: 2، ٢، «رقم اتنين»، «الثاني»...
+int? parseChoiceNumber(String raw) {
+  var text = normalizeArabic(raw.replaceAll('ـ', ''));
+  const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+  const easternDigits = '۰۱۲۳۴۵۶۷۸۹';
+  for (var i = 0; i < 10; i++) {
+    text = text
+        .replaceAll(arabicDigits[i], '$i')
+        .replaceAll(easternDigits[i], '$i');
   }
+  final digit = RegExp(r'\d+').firstMatch(text);
+  if (digit != null) return int.tryParse(digit.group(0)!);
 
-  static bool _containsAny(String text, List<String> needles) {
-    for (final needle in needles) {
-      if (text.contains(normalizeArabic(needle))) return true;
-    }
-    return false;
+  const words = {
+    'واحد': 1,
+    'واحده': 1,
+    'الاول': 1,
+    'اول': 1,
+    'اتنين': 2,
+    'اثنين': 2,
+    'اثنان': 2,
+    'الثاني': 2,
+    'تاني': 2,
+    'تلاته': 3,
+    'ثلاثه': 3,
+    'الثالث': 3,
+    'تالت': 3,
+    'اربعه': 4,
+    'الرابع': 4,
+    'رابع': 4,
+    'خمسه': 5,
+    'الخامس': 5,
+    'سته': 6,
+    'السادس': 6,
+    'سبعه': 7,
+    'السابع': 7,
+    'تمانيه': 8,
+    'ثمانيه': 8,
+    'الثامن': 8,
+    'تسعه': 9,
+    'التاسع': 9,
+    'عشره': 10,
+    'العاشر': 10,
+  };
+  for (final word in text.split(' ')) {
+    final value = words[word];
+    if (value != null) return value;
   }
-
-  /// يحوّل اسم الميزة (arg) إلى Feature.
-  static Feature? featureFromArg(String? arg) {
-    if (arg == null) return null;
-    if (arg == 'volumeUp') return Feature.volumeUp;
-    if (arg == 'volumeDown') return Feature.volumeDown;
-    return _featureKeywords[normalizeArabic(arg)];
-  }
+  return null;
 }

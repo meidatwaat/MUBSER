@@ -6,24 +6,17 @@ import 'package:permission_handler/permission_handler.dart';
 import 'screens/home_screen.dart';
 import 'services/app_controller.dart';
 import 'services/contacts_service.dart';
-import 'services/settings_service.dart';
 import 'services/voice_service.dart';
 
-/// مُبصر (MUBSER) — مساعد صوتي للمكفوفين.
+/// مُبصر (MUBSER) — البحث في جهات الاتصال بالصوت والاتصال فقط.
 /// الفتح: اضغط زر تعلية الصوت 3 مرات بسرعة (أندرويد — خدمة إمكانية الوصول)،
 /// أو افتح التطبيق مباشرة، أو قل "يا سيري افتح مُبصر" على آيفون.
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final settings = SettingsService();
-  await settings.load();
-
-  final voice = VoiceService(settings);
-  final contacts = ContactsService();
   final controller = AppController(
-    settings: settings,
-    voice: voice,
-    contacts: contacts,
+    voice: VoiceService(),
+    contacts: ContactsService(),
   );
 
   runApp(MubserApp(controller: controller));
@@ -69,7 +62,6 @@ class _MubserAppState extends State<MubserApp> with WidgetsBindingObserver {
       await [
         Permission.microphone,
         Permission.contacts,
-        Permission.notification,
       ].request();
     } catch (_) {
       // جهاز بلا مدير أذونات (مثلاً اختبار) — يكمل التطبيق بدونه
@@ -86,8 +78,8 @@ class _MubserAppState extends State<MubserApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'مُبصر MUBSER',
       debugShowCheckedModeBanner: false,
-      // اتجاه الواجهة حسب اللغة: عربي RTL، باقي اللغات LTR
-      locale: Locale(widget.controller.settings.languageCode),
+      // عربي فقط في نسخة جهات الاتصال.
+      locale: const Locale('ar'),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B3D66)),
       ),

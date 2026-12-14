@@ -47,6 +47,13 @@ void main() {
     test('الوسم بدون v يعمل أيضاً', () {
       expect(isNewerVersion('1.0.2', '1.0.1', 0), isTrue);
     });
+
+    test('أي رفع مستقبلي بعد 1.0.6+7 يُكتشف', () {
+      expect(isNewerVersion('v1.0.6+8', '1.0.6', 7), isTrue);
+      expect(isNewerVersion('v1.0.7+8', '1.0.6', 7), isTrue);
+      expect(isNewerVersion('v1.1.0+20', '1.0.6+7', 0), isTrue);
+      expect(isNewerVersion('v1.0.6+7', '1.0.6', 7), isFalse);
+    });
   });
 
   group('parseLatestRelease — استخراج رابط الـ APK من رد GitHub', () {
@@ -67,12 +74,29 @@ void main() {
       expect(info.apkUrl, contains('MUBSER.apk'));
     });
 
+    test('يفضّل MUBSER.apk على أي APK آخر', () {
+      final info = parseLatestRelease({
+        'tag_name': 'v1.0.7+8',
+        'assets': [
+          {'name': 'other.apk', 'browser_download_url': 'https://x/other.apk'},
+          {
+            'name': 'MUBSER.apk',
+            'browser_download_url': 'https://x/MUBSER.apk'
+          },
+        ],
+      });
+      expect(info!.apkUrl, 'https://x/MUBSER.apk');
+    });
+
     test('يرجع null إن لم يوجد ملف APK', () {
       expect(
         parseLatestRelease({
           'tag_name': 'v1.0.1+2',
           'assets': [
-            {'name': 'notes.txt', 'browser_download_url': 'https://x/notes.txt'},
+            {
+              'name': 'notes.txt',
+              'browser_download_url': 'https://x/notes.txt'
+            },
           ],
         }),
         isNull,

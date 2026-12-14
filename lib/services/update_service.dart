@@ -23,35 +23,49 @@ class UpdateInfo {
 }
 
 /// مزوّد رقم الإصدار المثبت — قابل للحقن في الاختبارات.
-typedef InstalledVersionProvider
-    = Future<({String version, int buildNumber})> Function();
+typedef InstalledVersionProvider = Future<({String version, int buildNumber})>
+    Function();
 
 /// يقارن وسم إصدار مثل v1.0.1+2 بالإصدار المثبت.
-/// يرجع true إن كان الوسم أحدث (يقارن x.y.z أولاً ثم رقم البناء بعد +).
+/// يرجع true إن كان الوسم أحدث (يقارن أجزاء الإصدار أولاً ثم رقم البناء
+/// بعد +). هكذا يكتشف أي رفع مستقبلي ما دام `version:` في pubspec رُفع
+/// ووسم الإصدار طابقه، سواء تغيّر x.y.z أو رقم البناء وحده.
 bool isNewerVersion(String tag, String currentVersion, int currentBuild) {
-  final clean = tag.trim().startsWith('v')
-      ? tag.trim().substring(1)
-      : tag.trim();
-  final parts = clean.split('+');
-  final latest = parts[0]
-      .split('.')
-      .map((e) => int.tryParse(e) ?? 0)
-      .toList();
-  while (latest.length < 3) {
-    latest.add(0);
+  final latest = _parseVersion(tag);
+  final current = _parseVersion(currentVersion);
+  final length = [
+    3,
+    latest.parts.length,
+    current.parts.length,
+  ].reduce((a, b) => a > b ? a : b);
+  for (var i = 0; i < length; i++) {
+    final latestPart = i < latest.parts.length ? latest.parts[i] : 0;
+    final currentPart = i < current.parts.length ? current.parts[i] : 0;
+    if (latestPart != currentPart) return latestPart > currentPart;
   }
-  final current = currentVersion
-      .split('.')
-      .map((e) => int.tryParse(e) ?? 0)
-      .toList();
-  while (current.length < 3) {
-    current.add(0);
+  final installedBuild = currentBuild > 0 ? currentBuild : current.build;
+  return latest.build > installedBuild;
+}
+
+({List<int> parts, int build}) _parseVersion(String value) {
+  var clean = value.trim();
+  if (clean.startsWith('v') || clean.startsWith('V')) {
+    clean = clean.substring(1).trim();
   }
-  for (var i = 0; i < 3; i++) {
-    if (latest[i] != current[i]) return latest[i] > current[i];
-  }
-  final tagBuild = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-  return tagBuild > currentBuild;
+  final buildSplit = clean.split('+');
+  final core = buildSplit.first.split('-').first;
+  return (
+    parts: core
+        .split('.')
+        .map((e) => int.tryParse(e.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+        .toList(),
+    build: buildSplit.length > 1
+        ? int.tryParse(
+              buildSplit[1].replaceAll(RegExp(r'[^0-9]'), ''),
+            ) ??
+            0
+        : 0,
+  );
 }
 
 /// يستخرج وسم الإصدار ورابط الـ APK من رد Releases API.
@@ -60,15 +74,17 @@ UpdateInfo? parseLatestRelease(Map<String, dynamic> json) {
   final tag = (json['tag_name'] as String?)?.trim();
   final assets = json['assets'] as List?;
   if (tag == null || tag.isEmpty || assets == null) return null;
+  UpdateInfo? firstApk;
   for (final a in assets) {
-    final map = a as Map;
-    final name = (map['name'] as String?) ?? '';
-    final url = (map['browser_download_url'] as String?) ?? '';
-    if (name.toLowerCase().endsWith('.apk') && url.isNotEmpty) {
-      return UpdateInfo(tag: tag, apkUrl: url);
-    }
+    if (a is! Map) continue;
+    final name = (a['name'] as String?) ?? '';
+    final url = (a['browser_download_url'] as String?) ?? '';
+    if (!name.toLowerCase().endsWith('.apk') || url.isEmpty) continue;
+    final info = UpdateInfo(tag: tag, apkUrl: url);
+    if (name == 'MUBSER.apk') return info;
+    firstApk ??= info;
   }
-  return null;
+  return firstApk;
 }
 
 class UpdateService {
@@ -105,15 +121,13 @@ class UpdateService {
   /// بسبب الشبكة أو رد غير مفهوم) — الفحص لا يرمي استثناءات أبداً.
   Future<({UpdateInfo? info, bool error})> checkForUpdate() async {
     try {
-      final res = await _http
-          .get(
-            Uri.parse(_latestReleaseUrl),
-            headers: {
-              'Accept': 'application/vnd.github+json',
-              'User-Agent': 'MUBSER-app',
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      final res = await _http.get(
+        Uri.parse(_latestReleaseUrl),
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'MUBSER-app',
+        },
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) return (info: null, error: true);
       final info = parseLatestRelease(
         jsonDecode(res.body) as Map<String, dynamic>,
@@ -162,19 +176,23 @@ class UpdateService {
       if (dir == null) return false;
       final file = File('${dir.path}/MUBSER_update.apk');
       final req = http.Request('GET', Uri.parse(apkUrl));
-      final streamed = await _http
-          .send(req)
-          .timeout(const Duration(minutes: 15));
+      final streamed =
+          await _http.send(req).timeout(const Duration(minutes: 15));
       if (streamed.statusCode != 200) return false;
       final total = streamed.contentLength ?? 0;
       var received = 0;
       final sink = file.openWrite();
-      await for (final chunk in streamed.stream) {
-        received += chunk.length;
-        onProgress?.call(received, total);
-        sink.add(chunk);
+      try {
+        await for (final chunk
+            in streamed.stream.timeout(const Duration(minutes: 15))) {
+          received += chunk.length;
+          onProgress?.call(received, total);
+          sink.add(chunk);
+        }
+      } finally {
+        await sink.close();
       }
-      await sink.close();
+      if (received == 0 || (total > 0 && received != total)) return false;
       final ok = await _channel.invokeMethod<bool>(
         'installApk',
         {'path': file.path},

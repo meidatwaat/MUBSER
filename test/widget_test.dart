@@ -5,10 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:mubser/main.dart';
 import 'package:mubser/services/app_controller.dart';
 import 'package:mubser/services/contacts_service.dart';
-import 'package:mubser/services/settings_service.dart';
 import 'package:mubser/services/update_service.dart';
 import 'package:mubser/services/voice_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 /// عميل HTTP وهمي يفشل فوراً: فحص التحديث عند الفتح يجب ألا يلمس الشبكة
 /// الحقيقية في الاختبارات.
@@ -61,13 +59,8 @@ void main() {
     WidgetTester tester,
   ) async {
     _installChannelMocks();
-    // لغة عربية ثابتة للاختبار (لغة بيئة الاختبار إنجليزية افتراضياً)
-    SharedPreferences.setMockInitialValues({'language_code': 'ar'});
-    final settings = SettingsService();
-    await settings.load();
     final controller = AppController(
-      settings: settings,
-      voice: VoiceService(settings),
+      voice: VoiceService(),
       contacts: ContactsService(),
       updateService: UpdateService(httpClient: _FailingHttpClient()),
     );
@@ -83,5 +76,10 @@ void main() {
     }
     expect(find.text('مُبصر'), findsWidgets);
     expect(find.byIcon(Icons.mic), findsOneWidget);
+    // خيار واحد فقط: لا أزرار واتساب أو تطبيقات أو إعدادات.
+    expect(find.byIcon(Icons.chat), findsNothing);
+    expect(find.byIcon(Icons.apps), findsNothing);
+    expect(find.byIcon(Icons.settings), findsNothing);
+    expect(find.text('ابحث في جهات الاتصال واتصل'), findsOneWidget);
   });
 }

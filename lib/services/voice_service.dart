@@ -3,7 +3,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-import 'settings_service.dart';
 import 'text_utils.dart';
 
 /// محرك الصوت: النطق (TTS) + التعرف على الكلام (STT).
@@ -18,9 +17,7 @@ import 'text_utils.dart';
 /// 3) رفض إذن الميكروفون كان صامتاً. الآن نفحصه قبل الحلقة ونقول للمستخدم
 ///    بوضوح، ونفتح إعدادات التطبيق إن كان مرفوضاً نهائياً.
 class VoiceService {
-  final SettingsService settings;
-
-  VoiceService(this.settings);
+  VoiceService();
 
   final FlutterTts _tts = FlutterTts();
   final SpeechToText _stt = SpeechToText();
@@ -39,13 +36,13 @@ class VoiceService {
   String? get sttLocaleId => _sttLocaleId;
 
   Future<void> init() async {
-    // إعداد النطق حسب اللغة والسرعة والنبرة المحفوظة.
+    // نطق عربي ثابت: هذه النسخة بالعربية فقط، بلا خيارات لغة.
     // كل خطوة محمية: جهاز بلا محرك TTS يجب ألا يوقف التطبيق.
     try {
-      await _tts.setLanguage(settings.language.ttsLocale);
-      await _tts.setSpeechRate(settings.speechRate);
-      await _tts.setPitch(settings.speechPitch);
-      await _tts.setVolume(settings.speechVolume);
+      await _tts.setLanguage('ar-EG');
+      await _tts.setSpeechRate(0.5);
+      await _tts.setPitch(1.0);
+      await _tts.setVolume(1.0);
       await _tts.awaitSpeakCompletion(true);
       _tts.setCompletionHandler(() => _isSpeaking = false);
       _tts.setStartHandler(() => _isSpeaking = true);
@@ -83,7 +80,7 @@ class VoiceService {
       final installed = await _stt.locales();
       final system = await _stt.systemLocale();
       _sttLocaleId = pickSttLocaleId(
-        settings.language.sttLocale,
+        'ar_EG',
         installed.map((l) => l.localeId).toList(),
         system?.localeId,
       );
@@ -92,26 +89,8 @@ class VoiceService {
     }
   }
 
-  /// تطبيق اللغة الجديدة على النطق والتعرف فوراً.
-  Future<void> applyLanguage() async {
-    await _tts.setLanguage(settings.language.ttsLocale);
-    if (_sttReady) await _resolveSttLocale();
-  }
-
-  Future<void> applyRate() async {
-    await _tts.setSpeechRate(settings.speechRate);
-  }
-
-  Future<void> applyPitch() async {
-    await _tts.setPitch(settings.speechPitch);
-  }
-
-  Future<void> applyVolume() async {
-    await _tts.setVolume(settings.speechVolume);
-  }
-
   /// يطلب إذن الميكروفون إن لم يكن ممنوحاً.
-  /// يفتح إعدادات التطبيق إن كان مرفوضاً نهائياً. يرجع true إن كان ممنوحاً.
+  /// يرجع true إن كان ممنوحاً.
   Future<bool> ensureMicPermission() async {
     try {
       var status = await Permission.microphone.status;
@@ -121,7 +100,6 @@ class VoiceService {
       }
       if (status.isPermanentlyDenied) {
         _micDenied = true;
-        await openAppSettings();
         return false;
       }
       status = await Permission.microphone.request();

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -17,6 +18,12 @@ class ContactsService {
 
   List<VoiceContact> get all => List.unmodifiable(_contacts);
   bool get isLoaded => _loaded;
+
+  @visibleForTesting
+  void seedForTest(List<VoiceContact> contacts) {
+    _contacts = [...contacts]..sort((a, b) => a.name.compareTo(b.name));
+    _loaded = true;
+  }
 
   Future<bool> requestPermission() async {
     final status = await Permission.contacts.request();
@@ -49,30 +56,26 @@ class ContactsService {
     }
   }
 
-  /// بحث تقريبي بالاسم: مطابقة بالاحتواء أولاً، ثم الأقرب حسب ليفنشتاين.
+  /// بحث بالاسم في جهات الاتصال فقط.
+  /// المطابقة الواضحة أولاً؛ والتقريبية محافظة (نفس الحرف الأول وكل
+  /// كلمات البحث قريبة) حتى لا يتصل التطبيق بشخص غلط مثل محمد بدل أحمد.
   List<VoiceContact> findByName(String query, {int maxResults = 5}) {
     final q = normalizeArabic(query);
     if (q.isEmpty) return [];
-    final exact = <VoiceContact>[];
-    final fuzzy = <({VoiceContact c, int d})>[];
-    for (final c in _contacts) {
-      final n = normalizeArabic(c.name);
-      if (n.contains(q) || q.contains(n)) {
-        exact.add(c);
-      } else {
-        // قارن كلمة بكلمة: أقرب كلمة في الاسم لكلمة البحث
-        var best = 99;
-        for (final w in n.split(' ')) {
-          for (final qw in q.split(' ')) {
-            final d = levenshtein(qw, w);
-            if (d < best) best = d;
-          }
-        }
-        if (best <= 2) fuzzy.add((c: c, d: best));
-      }
+    final exact = _contacts.where((c) => nameMatches(q, c.name)).toList();
+    if (exact.isNotEmpty) return exact.take(maxResults).toList();
+
+    bool closeWord(String a, String b) {
+      if (a.isEmpty || b.isEmpty || a[0] != b[0]) return false;
+      final limit = a.length <= 5 ? 1 : 2;
+      return levenshtein(a, b) <= limit;
     }
-    fuzzy.sort((a, b) => a.d.compareTo(b.d));
-    final result = [...exact, ...fuzzy.map((e) => e.c)];
-    return result.take(maxResults).toList();
+
+    final qWords = q.split(' ').where((w) => w.isNotEmpty).toList();
+    final fuzzy = _contacts.where((c) {
+      final words = normalizeArabic(c.name).split(' ');
+      return qWords.every((qw) => words.any((w) => closeWord(qw, w)));
+    }).toList();
+    return fuzzy.take(maxResults).toList();
   }
 }

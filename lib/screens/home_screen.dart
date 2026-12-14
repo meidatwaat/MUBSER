@@ -1,13 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/app_controller.dart';
-import 'apps_screen.dart';
 import 'contacts_screen.dart';
-import 'settings_screen.dart';
-import 'whatsapp_screen.dart';
 
-/// الشاشة الرئيسية: زر تحدث ضخم يملأ الشاشة + أزرار كبيرة للوصول السريع.
-/// كل شيء يعمل بالصوت، والأزرار كبيرة لضعاف البصر.
+/// الشاشة الرئيسية: خيار الميزة الوحيد هو زر ضخم للبحث في جهات الاتصال
+/// والاتصال، وتحته زر ثانوي واضح لتحديث البرنامج. يبدأ الاستماع تلقائياً
+/// بعد تحية الفتح، واللمس يوقف/يعيد.
 class HomeScreen extends StatefulWidget {
   final AppController controller;
   const HomeScreen({super.key, required this.controller});
@@ -18,29 +18,21 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   AppController get c => widget.controller;
-  bool _loopStarted = false;
+  bool _contactsOpen = false;
 
   @override
   void initState() {
     super.initState();
     c.addListener(_onChange);
-    // أوامر صوتية تفتح صفحة (مثلاً "افتح قائمة الاتصال").
-    c.onNavigateRequest = (route) {
-      if (!mounted) return;
-      switch (route) {
-        case 'contacts':
-          _open(ContactsScreen(controller: c));
-        case 'whatsapp':
-          _open(WhatsappScreen(controller: c));
-        case 'settings':
-          _open(SettingsScreen(controller: c));
-      }
-    };
+    c.onOpenContactsRequest = _openContacts;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(c.startVoiceLoop());
+    });
   }
 
   @override
   void dispose() {
-    c.onNavigateRequest = null;
+    c.onOpenContactsRequest = null;
     c.removeListener(_onChange);
     super.dispose();
   }
@@ -50,21 +42,21 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggleLoop() async {
-    if (_loopStarted) {
+    if (c.updateRunning) return;
+    if (c.voiceLoopRunning) {
       await c.stopVoiceLoop();
-      setState(() => _loopStarted = false);
     } else {
-      setState(() => _loopStarted = true);
-      await c.startVoiceLoop();
-      if (mounted) setState(() => _loopStarted = false);
+      unawaited(c.startVoiceLoop());
     }
   }
 
-  void _open(Widget page) {
+  void _openContacts() {
+    if (!mounted || _contactsOpen) return;
+    _contactsOpen = true;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => page),
-    );
+      MaterialPageRoute(builder: (_) => ContactsScreen(controller: c)),
+    ).whenComplete(() => _contactsOpen = false);
   }
 
   @override
@@ -87,7 +79,6 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // نص الحالة: ما يقوله مُبصر الآن (كبير وواضح)
             Expanded(
               flex: 2,
               child: Padding(
@@ -120,11 +111,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            // زر التحدث الضخم — المس في أي مكان للتحدث
             Expanded(
               flex: 3,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
                 child: Semantics(
                   button: true,
                   label: s.tapToTalk,
@@ -133,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: _loopStarted
+                        color: c.voiceLoopRunning
                             ? const Color(0xFFB3261E)
                             : const Color(0xFF0B3D66),
                         borderRadius: BorderRadius.circular(28),
@@ -142,22 +132,23 @@ class _HomeScreenState extends State<HomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            _loopStarted ? Icons.stop : Icons.mic,
+                            c.voiceLoopRunning ? Icons.stop : Icons.mic,
                             size: 96,
                             color: Colors.white,
                           ),
                           const SizedBox(height: 12),
-                          Text(
-                            _loopStarted
-                                ? (c.isListening
-                                    ? s.listening
-                                    : s.speaking)
-                                : s.tapToTalk,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              c.voiceLoopRunning
+                                  ? (c.isListening ? s.listening : s.speaking)
+                                  : s.tapToTalk,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ],
@@ -167,81 +158,54 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            // أزرار الوصول السريع
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _bigButton(
-                    icon: Icons.call,
-                    label: s.call,
-                    onTap: () => _open(ContactsScreen(controller: c)),
-                  ),
-                  _bigButton(
-                    icon: Icons.chat,
-                    label: s.whatsappTitle,
-                    onTap: () => _open(WhatsappScreen(controller: c)),
-                  ),
-                  _bigButton(
-                    icon: Icons.apps,
-                    label: s.apps,
-                    onTap: () => _open(AppsScreen(controller: c)),
-                  ),
-                  _bigButton(
-                    icon: Icons.settings,
-                    label: s.settings,
-                    onTap: () => _open(SettingsScreen(controller: c)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _bigButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Semantics(
-          button: true,
-          label: label,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              height: 92,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF2F8),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFB9D2E8), width: 2),
-              ),
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 34, color: const Color(0xFF0B3D66)),
-                  const SizedBox(height: 6),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0B3D66),
+                  if (c.updateProgress != null) ...[
+                    LinearProgressIndicator(
+                      value: c.updateProgress,
+                      minHeight: 8,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: c.updateRunning
+                          ? null
+                          : () => unawaited(c.checkForUpdateManually()),
+                      icon: c.updateRunning
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 3),
+                            )
+                          : const Icon(Icons.system_update, size: 28),
+                      label: Text(
+                        c.updateProgress == null
+                            ? s.updateProgram
+                            : '${s.updateProgram} ${(c.updateProgress! * 100).round()}%',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(68),
+                        backgroundColor: const Color(0xFF0B3D66),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
