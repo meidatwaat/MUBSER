@@ -40,14 +40,25 @@ class _FakeUpdate extends UpdateService {
   Future<bool> canInstallPackages() async => true;
 }
 
+class _FakeVoice extends VoiceService {
+  final spoken = <String>[];
+  @override
+  Future<void> speak(String text) async => spoken.add(text);
+  @override
+  Future<void> stopListening() async {}
+  @override
+  Future<void> stopSpeaking() async {}
+}
+
 void main() {
   testWidgets('شاشة الأذونات: حالة وزر لكل إذن ناقص', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final permissions = _FakePermissions();
+    final voice = _FakeVoice();
     final controller = AppController(
-      voice: VoiceService(),
+      voice: voice,
       contacts: ContactsService()..seedForTest(const []),
       updateService: _FakeUpdate(),
       permissions: permissions,
@@ -58,6 +69,18 @@ void main() {
     await tester.pump();
     await tester.pump();
 
+    // تُقرأ العناوين وحالاتها بصوت عالٍ عند الفتح.
+    expect(voice.spoken.length, 1);
+    expect(voice.spoken.single,
+        contains('جِهَاتُ الِاتِّصَالِ: تَحْتَاجُ إِلَى إِذْنٍ'));
+    expect(voice.spoken.single,
+        contains('الْمِيكْرُوفُونُ: يَحْتَاجُ إِلَى إِذْنٍ'));
+    expect(voice.spoken.single,
+        contains('إِجْرَاءُ الْمُكَالَمَاتِ: مَسْمُوحٌ بِهِ'));
+    expect(voice.spoken.single,
+        contains('تَثْبِيتُ التَّحْدِيثَاتِ: مَسْمُوحٌ بِهِ'));
+    expect(voice.spoken.single,
+        contains('الْفَتْحُ بِزِرِّ الصَّوْتِ: يَحْتَاجُ إِلَى تَفْعِيلٍ'));
     expect(find.text('الإعدادات والأذونات'), findsOneWidget);
     expect(find.text('جهات الاتصال'), findsOneWidget);
     expect(find.text('الميكروفون'), findsOneWidget);
@@ -72,6 +95,10 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(permissions.contactsRequests, 1);
+    // تغيرت حالة، فتُقرأ من جديد كاملة بالحالة الجديدة.
+    expect(voice.spoken.length, 2);
+    expect(
+        voice.spoken.last, contains('جِهَاتُ الِاتِّصَالِ: مَسْمُوحٌ بِهَا'));
 
     await tester.tap(find.text('افتح إعدادات التطبيق'));
     await tester.pump();

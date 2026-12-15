@@ -27,6 +27,12 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   bool? _accessibility;
   bool _busy = false;
 
+  /// آخر حالات قُرئت بصوت عالٍ: القراءة عند الفتح، ثم من جديد فقط
+  /// إن تغيرت حالة بعد الرجوع من إعدادات النظام أو منح إذن.
+  String? _lastReadout;
+  bool _refreshing = false;
+  bool _refreshAgain = false;
+
   @override
   void initState() {
     super.initState();
@@ -46,13 +52,29 @@ class _PermissionsScreenState extends State<PermissionsScreen>
   }
 
   Future<void> _refresh() async {
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
+    try {
+      await _refreshOnce();
+    } finally {
+      _refreshing = false;
+    }
+    if (_refreshAgain) {
+      _refreshAgain = false;
+      await _refresh();
+    }
+  }
+
+  Future<void> _refreshOnce() async {
     try {
       final contacts = await c.permissions.contactsStatus();
       final microphone = await c.permissions.microphoneStatus();
       final phone = await c.permissions.phoneStatus();
       final canInstall = await c.updateService.canInstallPackages();
       final accessibility = await c.permissions.accessibilityEnabled();
-      if (contacts.isGranted) await c.refreshContacts();
       if (!mounted) return;
       setState(() {
         _contacts = contacts;
@@ -61,6 +83,21 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         _canInstall = canInstall;
         _accessibility = accessibility;
       });
+      // قراءة العناوين وحالاتها بصوت عالٍ بالفصحى المشكّلة: عند الفتح،
+      // ومن جديد كاملة إن تغيرت حالة. حلقة الاستماع موقوفة ما دامت
+      // هذه الشاشة مفتوحة، وتستأنف عند الرجوع كما كانت.
+      final readout = c.s.settingsReadout(
+        contacts: contacts.isGranted,
+        microphone: microphone.isGranted,
+        phone: phone.isGranted,
+        install: canInstall,
+        volumeLaunch: accessibility,
+      );
+      if (readout != _lastReadout) {
+        _lastReadout = readout;
+        await c.speak(readout);
+      }
+      if (contacts.isGranted) await c.refreshContacts();
     } catch (_) {
       // تعذر الفحص لا يوقع الشاشة؛ تبقى الأزرار متاحة للمحاولة.
       if (mounted) setState(() {});

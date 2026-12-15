@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mubser/screens/home_screen.dart';
 import 'package:mubser/services/app_controller.dart';
 import 'package:mubser/services/contacts_service.dart';
 import 'package:mubser/services/permissions_service.dart';
@@ -109,15 +111,16 @@ void main() {
     voice.onEmpty = () => c.voiceLoopRunning = false;
     await c.startVoiceLoop();
     expect(voice.spoken.first,
-        'السلام عليكم ورحمة الله وبركاته، أنا مساعدك، جاهز');
-    expect(voice.spoken, contains('وجدت الشخص فاطمة حسن'));
+        'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ وَبَرَكَاتُهُ، أَنَا مُسَاعِدُكَ، جَاهِزٌ');
+    expect(voice.spoken, contains('وَجَدْتُ الشَّخْصَ فاطمة حسن'));
     expect(calls, ['0133']);
   });
 
   test('ابحث عن واتصل بـ', () async {
     await c.handleCommand('ابحث عن فاطمة');
     expect(calls, isEmpty); // لا اتصال قبل التأكيد
-    expect(voice.spoken.last, contains('أتصل بـ فاطمة حسن؟'));
+    expect(voice.spoken.last,
+        contains('هَلْ أَتَّصِلُ بِـفاطمة حسن؟ قُلْ: نَعَمْ أَمْ لَا'));
     await c.handleCommand('نعم');
     await c.handleCommand('اتصل بـ فاطمة حسن');
     await c.handleCommand('تمام');
@@ -126,20 +129,22 @@ void main() {
 
   test('لا نتيجة: لم أجد، بلا اتصال ولا بحث إنترنت', () async {
     await c.handleCommand('ابحث عن حالة الطقس');
-    expect(voice.spoken.last, 'لم أجد هذا الاسم في جهات اتصالك');
+    expect(voice.spoken.last,
+        'لَمْ أَجِدْ هَذَا الِاسْمَ فِي جِهَاتِ اتِّصَالِكَ');
     expect(calls, isEmpty);
   });
 
   test('أمر خارج النطاق لا يتصل بأحد', () async {
     await c.handleCommand('افتح يوتيوب');
-    expect(voice.spoken.last, contains('جهات الاتصال وأتصل فقط'));
+    expect(
+        voice.spoken.last, contains('جِهَاتِ الِاتِّصَالِ وَأَتَّصِلُ فَقَطْ'));
     expect(calls, isEmpty);
   });
 
   test('عدة نتائج مرقمة ثم اختيار بالرقم', () async {
     await c.handleCommand('ابحث عن أحمد');
-    expect(voice.spoken.last, contains('1: أحمد علي'));
-    expect(voice.spoken.last, contains('2: أحمد محمد'));
+    expect(voice.spoken.last, contains('رَقْمُ وَاحِدٍ: أحمد علي'));
+    expect(voice.spoken.last, contains('رَقْمُ اثْنَيْنِ: أحمد محمد'));
     expect(calls, isEmpty);
     await c.handleCommand('رقم اتنين');
     await c.handleCommand('اتصل');
@@ -155,7 +160,7 @@ void main() {
 
   test('ابحث عن بدون اسم يسأل ثم يقبل الاسم', () async {
     await c.handleCommand('ابحث عن');
-    expect(voice.spoken.last, 'ابحث عن مين؟');
+    expect(voice.spoken.last, 'عَنْ مَنْ أَبْحَثُ؟ تَحَدَّثْ');
     await c.handleCommand('فاطمة');
     await c.handleCommand('كلم');
     expect(calls, ['0133']);
@@ -166,7 +171,7 @@ void main() {
     c.onOpenContactsRequest = () => opened = true;
     await c.handleCommand('افتح قائمة الاتصال');
     expect(opened, isTrue);
-    expect(voice.spoken.last, 'فتحت قائمة الاتصال');
+    expect(voice.spoken.last, 'فَتَحْتُ قَائِمَةَ الِاتِّصَالِ');
   });
 
   test('اقرأ القائمة 10 ثم كمل ثم اختيار', () async {
@@ -178,11 +183,11 @@ void main() {
         ),
     ]);
     await c.handleCommand('اقرأ القائمة');
-    expect(voice.spoken.last, contains('10: شخص 10'));
+    expect(voice.spoken.last, contains('رَقْمُ عَشَرَةٍ: شخص 10'));
     expect(voice.spoken.last, isNot(contains('شخص 11')));
     await c.handleCommand('كمل');
-    expect(voice.spoken.last, contains('1: شخص 11'));
-    expect(voice.spoken.last, contains('2: شخص 12'));
+    expect(voice.spoken.last, contains('رَقْمُ وَاحِدٍ: شخص 11'));
+    expect(voice.spoken.last, contains('رَقْمُ اثْنَيْنِ: شخص 12'));
     await c.handleCommand('2');
     await c.handleCommand('أيوه');
     expect(calls, ['01012']);
@@ -195,7 +200,7 @@ void main() {
     expect(calls, isEmpty);
 
     await c.handleCommand('اقفل مبصر');
-    expect(voice.spoken.last, 'حاضر، هقفل مبصر');
+    expect(voice.spoken.last, 'حَسَنًا، سَأُغْلِقُ مُبْصِرًا');
     expect(closes, 1);
     expect(c.voiceLoopRunning, isFalse);
   });
@@ -204,10 +209,10 @@ void main() {
     await c.handleCommand('فاطمة');
     await c.handleCommand('لا');
     expect(calls, isEmpty);
-    expect(voice.spoken.last, contains('لغيت'));
+    expect(voice.spoken.last, contains('أَلْغَيْتُ'));
     await c.handleCommand('فاطمة');
     await c.handleCommand('كلام مش مفهوم خالص');
-    expect(voice.spoken.last, contains('قل أيوه'));
+    expect(voice.spoken.last, contains('نَعَمْ أَمْ لَا'));
     await c.handleCommand('الغي');
     expect(calls, isEmpty);
   });
@@ -220,8 +225,11 @@ void main() {
     await c.handleCommand('فاطمة');
     await c.handleCommand('أيوه');
     expect(calls, isEmpty);
-    expect(voice.spoken.last, contains('الخط الأول فودافون'));
-    expect(voice.spoken.last, contains('الخط الثاني أورانج'));
+    expect(voice.spoken.last, contains('رَقْمُ وَاحِدٍ: فودافون'));
+    expect(voice.spoken.last, contains('رَقْمُ اثْنَيْنِ: أورانج'));
+    expect(
+        voice.spoken.last, contains('قُلْ رَقْمَ الْخَطِّ الَّذِي تُرِيدُهُ'));
+    expect(c.pendingLineChoices.length, 2);
     await c.handleCommand('الثاني');
     expect(calls, ['0133']);
     expect(fakePhone.lineIds, ['sim2']);
@@ -247,19 +255,20 @@ void main() {
     await c.handleCommand('فاطمة');
     await c.handleCommand('أيوه');
     expect(calls, isEmpty);
-    expect(voice.spoken.last, contains('إذن إجراء المكالمات'));
+    expect(voice.spoken.last, contains('إِذْنُ إِجْرَاءِ الْمُكَالَمَاتِ'));
   });
 
   test('انهاء المكالمة ينهي ويرجع للرئيسية', () async {
     var home = 0;
     c.onReturnHomeRequest = () => home++;
     await c.handleCommand('انهاء المكالمة');
-    expect(voice.spoken.last, contains('مفيش مكالمة'));
+    expect(voice.spoken.last, contains('لَا تُوجَدُ مُكَالَمَةٌ'));
     fakePhone.inCall = true;
     await c.handleCommand('انهي المكالمة');
     expect(fakePhone.ends, 1);
     expect(home, 1);
-    expect(voice.spoken.last, 'انتهت المكالمة، أنا جاهز');
+    expect(voice.spoken.last,
+        'اِنْتَهَتِ الْمُكَالَمَةُ، أَنَا جَاهِزٌ. تَحَدَّثْ');
   });
 
   test('انتهاء مكالمة بدأناها يرجع بمبصر ويستأنف الاستماع', () async {
@@ -273,6 +282,48 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     await loop;
     expect(fakePhone.fronts, 1);
-    expect(voice.spoken, contains('انتهت المكالمة، أنا جاهز'));
+    expect(voice.spoken,
+        contains('اِنْتَهَتِ الْمُكَالَمَةُ، أَنَا جَاهِزٌ. تَحَدَّثْ'));
+  });
+
+  test('اختيار الخط برقم واحد واثنين وباسم شركة لاتيني', () async {
+    fakePhone.lines = const [
+      CallLine(id: 'sim1', label: 'Vodafone EG'),
+      CallLine(id: 'sim2', label: 'Orange'),
+    ];
+    await c.handleCommand('فاطمة');
+    await c.handleCommand('أيوه'); // العامية مقبولة في الإدخال
+    await c.handleCommand('رقم واحد');
+    expect(fakePhone.lineIds, ['sim1']);
+    await c.handleCommand('فاطمة');
+    await c.handleCommand('نعم');
+    await c.handleCommand('اثنين');
+    expect(fakePhone.lineIds, ['sim1', 'sim2']);
+    await c.handleCommand('فاطمة');
+    await c.handleCommand('تمام');
+    await c.handleCommand('فودافون');
+    expect(fakePhone.lineIds, ['sim1', 'sim2', 'sim1']);
+    expect(voice.spoken, contains('حَسَنًا، سَأَتَّصِلُ بِـفاطمة حسن'));
+  });
+
+  testWidgets('أزرار خطوط كبيرة مرقّمة ولمسها يتصل فوراً', (tester) async {
+    fakePhone.lines = const [
+      CallLine(id: 'sim1', label: 'فودافون'),
+      CallLine(id: 'sim2', label: 'أورانج'),
+    ];
+    await c.handleCommand('فاطمة');
+    await c.handleCommand('أيوه');
+    voice.onEmpty = () => c.voiceLoopRunning = false;
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(controller: c)));
+    await tester.pump();
+    expect(find.text('١  فودافون'), findsOneWidget);
+    expect(find.text('٢  أورانج'), findsOneWidget);
+    await tester.tap(find.text('٢  أورانج'));
+    await tester.pump();
+    await tester.pump();
+    expect(calls, ['0133']);
+    expect(fakePhone.lineIds, ['sim2']);
+    expect(find.text('٢  أورانج'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 100));
   });
 }

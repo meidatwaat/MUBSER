@@ -128,13 +128,14 @@ void main() {
     expect(c.availableUpdate?.tag, 'v1.0.8+9');
     expect(update.downloaded, isEmpty, reason: 'لا تنزيل قبل ضغطة الزر');
     expect(
-      voice.spoken.where((t) => t.contains('يوجد تحديث جديد')).length,
+      voice.spoken.where((t) => t.contains('يُوجَدُ تَحْدِيثٌ جَدِيدٌ')).length,
       1,
     );
     expect(
       voice.spoken
-          .where(
-              (t) => t == 'السلام عليكم ورحمة الله وبركاته، أنا مساعدك، جاهز')
+          .where((t) =>
+              t ==
+              'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ وَبَرَكَاتُهُ، أَنَا مُسَاعِدُكَ، جَاهِزٌ')
           .length,
       1,
       reason: 'لا تتكرر التحية عند الاستئناف',
@@ -150,7 +151,7 @@ void main() {
     await c.checkForUpdateOnLaunch();
     await c.installAvailableUpdate();
     expect(update.downloaded, ['https://x/MUBSER.apk']);
-    expect(c.status, contains('فتحت شاشة التثبيت'));
+    expect(c.status, contains('شَاشَةَ التَّثْبِيتِ'));
     expect(c.updateRunning, isFalse);
     expect(c.updateProgress, isNull);
   });

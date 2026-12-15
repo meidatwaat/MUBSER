@@ -36,10 +36,13 @@ class VoiceService {
   String? get sttLocaleId => _sttLocaleId;
 
   Future<void> init() async {
-    // نطق عربي ثابت: هذه النسخة بالعربية فقط، بلا خيارات لغة.
+    // نطق عربي فصيح: كل النصوص المنطوقة فصحى مشكّلة، فلا نطلب
+    // لهجة مصرية قد تغيّر الألفاظ. ar-SA هي صوت الفصحى في محركات
+    // جوجل عادة؛ إن لم تكن متاحة فالعربية العامة.
     // كل خطوة محمية: جهاز بلا محرك TTS يجب ألا يوقف التطبيق.
     try {
-      await _tts.setLanguage('ar-EG');
+      final fusha = await _tts.isLanguageAvailable('ar-SA');
+      await _tts.setLanguage(fusha == true ? 'ar-SA' : 'ar');
       await _tts.setSpeechRate(0.5);
       await _tts.setPitch(1.0);
       await _tts.setVolume(1.0);

@@ -141,6 +141,43 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+            if (c.pendingLineChoices.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < c.pendingLineChoices.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          // لمس الرقم يبدأ الاتصال فوراً بذلك الخط.
+                          onPressed: () => unawaited(c.chooseLineByTap(i)),
+                          icon: const Icon(Icons.call, size: 32),
+                          label: Text(
+                            c.pendingLineChoices[i].label.trim().isEmpty
+                                ? 'الخط ${'١٢٣٤٥٦٧٨٩'[i]}'
+                                : '${'١٢٣٤٥٦٧٨٩'[i]}  ${c.pendingLineChoices[i].label.trim()}',
+                            style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(84),
+                            backgroundColor: const Color(0xFF0B6E4F),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             Expanded(
               flex: 3,
               child: Padding(

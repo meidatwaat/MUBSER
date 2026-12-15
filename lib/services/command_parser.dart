@@ -93,6 +93,8 @@ class CommandParser {
 
     // «كمل» أولاً حتى تعمل أثناء قراءة القائمة.
     if (text == 'كمل' ||
+        text == 'اكمل' ||
+        text.startsWith('اكمل ') ||
         text == 'التالي' ||
         text == 'more' ||
         text == 'next' ||
@@ -189,6 +191,10 @@ int? parseChoiceNumber(String raw) {
     'اتنين': 2,
     'اثنين': 2,
     'اثنان': 2,
+    'اثنتين': 2,
+    'اثنات': 2,
+    'الثانيه': 2,
+    'الاولي': 1,
     'الثاني': 2,
     'تاني': 2,
     'تلاته': 3,
@@ -242,6 +248,9 @@ bool? parseConfirmation(String raw) {
     'اتصل به',
     'كلمه',
     'اوكي',
+    'حسنا',
+    'اجل',
+    'نعم اتصل',
   };
   if (yes.contains(text)) return true;
   final words = text.split(' ');
@@ -273,4 +282,37 @@ bool isCancelWord(String raw) {
   return no.contains(text) ||
       text.startsWith('الغي ') ||
       text.startsWith('لا ');
+}
+
+/// هل الكلام المسموع (مطبّعاً) يسمي شركة هذا الخط؟ الاسم كما يعرضه
+/// الهاتف قد يكون لاتينياً («Vodafone EG») والمستخدم يقوله بالعربية
+/// («فودافون»)، فنطابق الاسم نفسه وأسماء الشركات المعروفة بصورتيها.
+/// اسم الشركة نفسه يبقى كما هو في النطق والشاشة؛ هذه مطابقة إدخال فقط.
+bool lineLabelMatches(String heardNormalized, String label) {
+  final name = normalizeArabic(label);
+  if (name.isEmpty) return false;
+  if (heardNormalized.contains(name)) return true;
+  // كلمة مميزة من الاسم (ليست رقم شريحة عاماً) تكفي.
+  for (final word in name.split(' ')) {
+    if (word.length > 2 &&
+        !const {'sim', 'eg', 'egypt', 'شريحه', 'خط'}.contains(word) &&
+        heardNormalized.contains(word)) {
+      return true;
+    }
+  }
+  const aliases = {
+    'vodafone': ['فودافون', 'فودافون مصر'],
+    'orange': ['اورانج', 'اورنج', 'أورانج'],
+    'etisalat': ['اتصالات'],
+    'e&': ['اتصالات'],
+    'telecom egypt': ['المصريه للاتصالات', 'وي'],
+    'we': ['وي'],
+  };
+  for (final entry in aliases.entries) {
+    if (name.contains(entry.key) &&
+        entry.value.any((a) => heardNormalized.contains(normalizeArabic(a)))) {
+      return true;
+    }
+  }
+  return false;
 }

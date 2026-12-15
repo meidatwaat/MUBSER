@@ -21,6 +21,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.telecom.PhoneAccount
 import android.telecom.TelecomManager
+import android.telephony.SubscriptionInfo
+import android.telephony.SubscriptionManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -296,48 +298,123 @@ class MainActivity : FlutterActivity() {
     private fun telecom(): TelecomManager =
         getSystemService(Context.TELECOM_SERVICE) as TelecomManager
 
-    /// خطوط الشرائح القابلة للاتصال. getCallCapablePhoneAccounts
-    /// تحتاج READ_PHONE_STATE؛ لا نحتاج أرقام الهاتف نفسها.
-    private fun callHandles(): List<android.telecom.PhoneAccountHandle> {
+    /// خط واحد جاهز للعرض والاتصال: اسمه كما يعرضه الهاتف،
+    /// ومقبض حسابه في Telecom إن وُجد.
+    private class CallLineInfo(
+        val id: String,
+        val label: String,
+        val handle: android.telecom.PhoneAccountHandle?,
+    )
+
+    private fun lineId(handle: android.telecom.PhoneAccountHandle): String =
+        "${handle.componentName.flattenToString()}|${handle.id}"
+
+    /// مقابض حسابات الاتصال من Telecom. في 1.0.8 كنا نعتمد على
+    /// callCapablePhoneAccounts وحدها ونرمي كل حساب لا يقرأه
+    /// getPhoneAccount أو لا يعلن مخطط tel؛ فإن رجعت القائمة فارغة
+    /// اتصلنا بلا مقبض، فأظهر النظام منتقي الشرائح بنفسه بلا أي
+    /// إرشاد صوتي. الآن لا نرمي مقبضاً لمجرد تعذر
+    /// قراءة حسابه، والشرائح نفسها تأتي من SubscriptionManager.
+    private fun telecomHandles(): List<android.telecom.PhoneAccountHandle> {
+        if (!hasPermission(Manifest.permission.READ_PHONE_STATE)) return emptyList()
+        val tel = telecom()
+        val byId = LinkedHashMap<String, android.telecom.PhoneAccountHandle>()
+        try {
+            tel.callCapablePhoneAccounts.forEach { byId[lineId(it)] = it }
+        } catch (e: Exception) {
+            // الاشتراكات أدناه تبقى مصدر أسماء الخطوط
+        }
+        val readable = byId.values.map { handle ->
+            handle to try {
+                tel.getPhoneAccount(handle)
+            } catch (e: Exception) {
+                null
+            }
+        }.filter { (_, account) ->
+            account == null ||
+                account.supportedUriSchemes.contains(PhoneAccount.SCHEME_TEL)
+        }
+        val sims = readable.filter { (_, account) ->
+            account?.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) == true
+        }
+        return (if (sims.isNotEmpty()) sims else readable).map { it.first }
+    }
+
+    /// الشرائح الفعالة بترتيب فتحاتها، بأسماء شركاتها كما يعرضها
+    /// الهاتف. READ_PHONE_STATE تكفي؛ لا نقرأ أرقام الشرائح.
+    private fun subscriptions(): List<SubscriptionInfo> {
         if (!hasPermission(Manifest.permission.READ_PHONE_STATE)) return emptyList()
         return try {
-            val tel = telecom()
-            val accounts = tel.callCapablePhoneAccounts.mapNotNull { handle ->
-                tel.getPhoneAccount(handle)?.let { handle to it }
-            }.filter { (_, account) ->
-                account.supportedUriSchemes.contains(PhoneAccount.SCHEME_TEL)
-            }
-            val sims = accounts.filter { (_, account) ->
-                account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)
-            }
-            (if (sims.isNotEmpty()) sims else accounts).map { it.first }
+            val manager = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
+                as SubscriptionManager
+            (manager.activeSubscriptionInfoList ?: emptyList())
+                .sortedBy { it.simSlotIndex }
         } catch (e: Exception) {
             emptyList()
         }
     }
 
-    private fun lineId(handle: android.telecom.PhoneAccountHandle): String =
-        "${handle.componentName.flattenToString()}|${handle.id}"
+    private fun accountLabel(handle: android.telecom.PhoneAccountHandle?): String {
+        if (handle == null) return ""
+        return try {
+            telecom().getPhoneAccount(handle)?.label?.toString()?.trim() ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
 
-    private fun callLines(): List<Map<String, String>> {
-        val tel = telecom()
-        return callHandles().map { handle ->
-            mapOf(
-                "id" to lineId(handle),
-                "label" to (tel.getPhoneAccount(handle)?.label?.toString() ?: ""),
+    /// الخطوط: شريحة لكل اشتراك فعال، مقترنة بمقبض Telecom الخاص بها
+    /// (معرّف مقبض الهاتف في أندرويد هو رقم الاشتراك نفسه، والباقي
+    /// يُقترن بالترتيب). بلا اشتراكات مرئية نرجع لمقابض Telecom وحدها.
+    private fun callLineInfos(): List<CallLineInfo> {
+        val handles = telecomHandles().toMutableList()
+        val subs = subscriptions()
+        if (subs.isEmpty()) {
+            return handles.map { CallLineInfo(lineId(it), accountLabel(it), it) }
+        }
+        val matched = subs.map { sub ->
+            val handle = handles.firstOrNull { it.id == sub.subscriptionId.toString() }
+            if (handle != null) handles.remove(handle)
+            sub to handle
+        }
+        return matched.map { (sub, exact) ->
+            val handle = exact ?: handles.firstOrNull()?.also { handles.remove(it) }
+            val label = listOf(
+                sub.carrierName?.toString()?.trim() ?: "",
+                sub.displayName?.toString()?.trim() ?: "",
+                accountLabel(handle),
+            ).firstOrNull { it.isNotEmpty() } ?: ""
+            CallLineInfo(
+                handle?.let { lineId(it) } ?: "sub:${sub.subscriptionId}",
+                label,
+                handle,
             )
         }
     }
 
-    /// مكالمة مباشرة بلا شاشة اتصال: CALL_PHONE + الخط المختار إن وجد.
+    private fun callLines(): List<Map<String, String>> =
+        callLineInfos().map { mapOf("id" to it.id, "label" to it.label) }
+
+    /// مكالمة مباشرة بلا شاشة اتصال: CALL_PHONE + مقبض الخط المختار
+    /// في EXTRA_PHONE_ACCOUNT_HANDLE، فلا يظهر منتقي شرائح النظام.
+    /// خط مختار بلا مقبض معروف يفشل بصراحة بدلاً من الاتصال بخط آخر
+    /// أو ترك المنتقي يظهر بلا إرشاد.
     private fun placeCallDirect(phone: String, lineId: String?): Boolean {
         if (phone.isBlank() || !hasPermission(Manifest.permission.CALL_PHONE)) {
             return false
         }
         return try {
             val extras = Bundle()
-            callHandles().firstOrNull { lineId(it) == lineId }?.let {
-                extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it)
+            if (lineId != null) {
+                val infos = callLineInfos()
+                val handle = infos.firstOrNull { it.id == lineId }?.handle
+                if (handle == null && infos.size > 1) return false
+                if (handle != null) {
+                    extras.putParcelable(
+                        TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                        handle,
+                    )
+                }
             }
             telecom().placeCall(Uri.fromParts(PhoneAccount.SCHEME_TEL, phone, null), extras)
             true

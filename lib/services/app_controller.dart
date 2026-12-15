@@ -80,6 +80,16 @@ class AppController extends ChangeNotifier {
   ({VoiceContact contact, List<CallLine> lines})? _pendingLineChoice;
   bool _monitoringCall = false;
 
+  /// الخطوط التي تنتظر الاختيار الآن، أو قائمة فارغة. الشاشة الرئيسية
+  /// ترسمها أزراراً كبيرة مرقّمة تبقى ظاهرة حتى يُختار خط أو يُلغى —
+  /// في 1.0.8 لم تكن هناك أزرار أصلاً، والخطوط لم تظهر إلا نصاً عابراً
+  /// في سطر الحالة يمحوه «أستمع إليك» فور بدء الاستماع، فلا فعل للمس.
+  List<CallLine> get pendingLineChoices =>
+      _pendingLineChoice?.lines ?? const [];
+
+  /// الشخص الذي ينتظر اختيار الخط، لعرض اسمه فوق الأزرار.
+  String? get pendingLineContactName => _pendingLineChoice?.contact.name;
+
   /// نسخة أحدث مؤكدة منشورة، أو null. زر التحديث لا يُرسم أصلاً
   /// ما دامت null: قبل الفحص، وإن كان البرنامج محدثاً، وبلا إنترنت.
   UpdateInfo? availableUpdate;
@@ -387,7 +397,7 @@ class AppController extends ChangeNotifier {
     _pendingChoices = matches;
     final buf = StringBuffer(s.foundMatchingNames);
     for (var i = 0; i < matches.length; i++) {
-      buf.write('${i + 1}: ${matches[i].name}. ');
+      buf.write('${s.spokenNumbered(i + 1)}: ${matches[i].name}. ');
     }
     buf.write(s.sayNumberOrName);
     await speak(buf.toString());
@@ -431,21 +441,49 @@ class AppController extends ChangeNotifier {
       return;
     }
     _pendingLineChoice = (contact: contact, lines: lines);
-    const ordinals = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
+    // الأزرار المرقّمة على الشاشة الرئيسية، فنرجع لها إن كنا في
+    // قائمة الاتصال، ثم نعلن الخطوط مرقّمة ونستمع (الحلقة تكمل).
+    onReturnHomeRequest?.call();
+    notifyListeners();
+    await _speakLineChoice();
+  }
+
+  /// «لَدَيْكَ أَكْثَرُ مِنْ خَطٍّ. رَقْمُ وَاحِدٍ: فودافون. رَقْمُ اثْنَيْنِ:
+  /// أورنج. قُلْ رَقْمَ الْخَطِّ...» — بأسماء الشركات كما يعرضها الهاتف.
+  Future<void> _speakLineChoice() async {
+    final pending = _pendingLineChoice;
+    if (pending == null) return;
     final buf = StringBuffer(s.chooseLine);
-    for (var i = 0; i < lines.length; i++) {
-      final ordinal = i < ordinals.length ? ordinals[i] : '${i + 1}';
-      final label = lines[i].label.isEmpty ? '' : ' ${lines[i].label}';
-      buf.write('الخط $ordinal$label. ');
+    for (var i = 0; i < pending.lines.length; i++) {
+      final label = pending.lines[i].label.trim();
+      buf.write(
+          '${s.spokenNumbered(i + 1)}${label.isEmpty ? '' : ': $label'}. ');
     }
     buf.write(s.sayLineNumber);
     await speak(buf.toString());
+  }
+
+  /// لمس زر خط مرقّم على الشاشة: الاتصال فوراً بذلك الخط.
+  /// نوقف حلقة الاستماع أولاً حتى لا تتكلم «لم أسمعك» فوق المكالمة،
+  /// ونستأنفها إن فشل بدء المكالمة.
+  Future<void> chooseLineByTap(int index) async {
+    final pending = _pendingLineChoice;
+    if (pending == null || index < 0 || index >= pending.lines.length) return;
+    _pendingLineChoice = null;
+    voiceLoopRunning = false;
+    notifyListeners();
+    await voice.stopListening();
+    final placed = await _placeCall(pending.contact, pending.lines[index]);
+    if (!placed && _voiceLoopDesired && !voiceLoopRunning) {
+      unawaited(startVoiceLoop(greet: false));
+    }
   }
 
   Future<void> _answerLineChoice(String text) async {
     final pending = _pendingLineChoice!;
     if (isCancelWord(text)) {
       _pendingLineChoice = null;
+      notifyListeners();
       await speak(s.callCancelled);
       return;
     }
@@ -457,31 +495,33 @@ class AppController extends ChangeNotifier {
       // اسم الشركة كما ظهر في الخط، إن كان واضحاً في الكلام.
       final heard = normalizeArabic(text);
       final byLabel = pending.lines
-          .where((l) =>
-              l.label.isNotEmpty && heard.contains(normalizeArabic(l.label)))
+          .where((l) => l.label.isNotEmpty && lineLabelMatches(heard, l.label))
           .toList();
       if (byLabel.length == 1) line = byLabel.first;
     }
     if (line == null) {
-      await speak(s.sayLineNumber);
+      // نعيد الخطوط مرقّمة كاملة، لا طلباً مجرداً.
+      await _speakLineChoice();
       return;
     }
     _pendingLineChoice = null;
+    notifyListeners();
     await _placeCall(pending.contact, line);
   }
 
-  Future<void> _placeCall(VoiceContact contact, CallLine? line) async {
+  Future<bool> _placeCall(VoiceContact contact, CallLine? line) async {
     await speak('${s.calling}${contact.name}');
     if (!await phone.placeCall(contact.phone, line: line)) {
       // بلا فتح شاشة اتصال وادعاء نجاح.
       await speak(s.callFailed);
-      return;
+      return false;
     }
     // شاشة المكالمة في المقدمة والميكروفون مع المكالمة: نوقف
     // الاستماع ونراقب انتهاءها، ثم نرجع للرئيسية ونستأنف الكلام.
     voiceLoopRunning = false;
     notifyListeners();
     unawaited(_monitorCallEnd());
+    return true;
   }
 
   /// مراقبة مكالمة بدأناها: أول ما تنتهي بأي طريقة نرجع لمُبصر
@@ -582,9 +622,9 @@ class AppController extends ChangeNotifier {
     _pendingChoices = chunk;
     final hasMore = start + chunk.length < contacts.all.length;
     _nextReadOffset = hasMore ? start + chunk.length : null;
-    final buf = StringBuffer('${s.contactsTitle}: ');
+    final buf = StringBuffer('${s.contactsTitleSpoken}: ');
     for (var i = 0; i < chunk.length; i++) {
-      buf.write('${i + 1}: ${chunk[i].name}. ');
+      buf.write('${s.spokenNumbered(i + 1)}: ${chunk[i].name}. ');
     }
     buf.write(hasMore ? s.continueReading : s.sayNumberOrName);
     await speak(buf.toString());
