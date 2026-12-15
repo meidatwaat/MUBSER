@@ -36,6 +36,10 @@ void main() {
       expect(CommandParser.parse('اتصل ب أحمد').arg, 'احمد');
       expect(CommandParser.parse('اتصل بأحمد محمد').arg, 'احمد محمد');
       expect(CommandParser.parse('كلم فاطمة').intent, Intent.callContact);
+      // العامية في الإدخال فقط: النطق فصيح، والفهم يقبل «هتصل».
+      expect(CommandParser.parse('هتصل بأحمد محمد').arg, 'احمد محمد');
+      expect(CommandParser.parse('هتصل ب فاطمة').intent, Intent.callContact);
+      expect(CommandParser.parse('هتصل').intent, Intent.searchPrompt);
     });
     test('القائمة والقراءة وكمل', () {
       expect(CommandParser.parse('افتح قائمة الاتصال').intent,
@@ -79,6 +83,8 @@ void main() {
       expect(parseConfirmation('أيوه'), isTrue);
       expect(parseConfirmation('نعم'), isTrue);
       expect(parseConfirmation('تمام'), isTrue);
+      expect(parseConfirmation('هتصل'), isTrue);
+      expect(parseConfirmation('حاضر'), isTrue);
       expect(parseConfirmation('لا'), isFalse);
       expect(parseConfirmation('الغي'), isFalse);
       expect(parseConfirmation('أحمد'), isNull);

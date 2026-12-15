@@ -137,6 +137,9 @@ class CommandParser {
       'دور علي',
       'اتصل',
       'اتصل ب',
+      'هتصل',
+      'هاتصل',
+      'هتصل ب',
       'كلم',
     }.contains(text)) {
       return const ParsedCommand(Intent.searchPrompt);
@@ -149,13 +152,17 @@ class CommandParser {
       return ParsedCommand(Intent.searchContact, arg: search.group(1));
     }
 
-    if (text.startsWith('اتصل ') || text.startsWith('كلم ')) {
+    // العامية مقبولة في الإدخال وإن كان النطق فصيحاً: «هتصل بأحمد».
+    if (text.startsWith('اتصل ') ||
+        text.startsWith('هتصل ') ||
+        text.startsWith('هاتصل ') ||
+        text.startsWith('كلم ')) {
       var rest = text.substring(text.indexOf(' ') + 1).trim();
       if (rest.startsWith('ب ')) {
         rest = rest.substring(2).trim();
       } else if (rest.startsWith('علي ')) {
         rest = rest.substring(4).trim();
-      } else if (text.startsWith('اتصل ') &&
+      } else if (!text.startsWith('كلم ') &&
           rest.startsWith('ب') &&
           rest.length > 1) {
         // «اتصل بأحمد» بعد إزالة التطويل تصبح «اتصل باحمد».
@@ -251,13 +258,23 @@ bool? parseConfirmation(String raw) {
     'حسنا',
     'اجل',
     'نعم اتصل',
+    'هتصل',
+    'هاتصل',
+    'هتصل بيه',
+    'هتصل به',
+    'حاضر',
   };
   if (yes.contains(text)) return true;
   final words = text.split(' ');
   if (words.any((w) => const {'ايوه', 'نعم', 'تمام', 'ماشي'}.contains(w))) {
     return true;
   }
-  if (text.startsWith('اتصل') || text.startsWith('كلم')) return true;
+  if (text.startsWith('اتصل') ||
+      text.startsWith('هتصل') ||
+      text.startsWith('هاتصل') ||
+      text.startsWith('كلم')) {
+    return true;
+  }
   return null;
 }
 
