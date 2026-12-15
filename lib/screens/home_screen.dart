@@ -27,6 +27,9 @@ class _HomeScreenState extends State<HomeScreen> {
     c.addListener(_onChange);
     c.onOpenContactsRequest = _openContacts;
     c.onOpenSettingsRequest = () => unawaited(_openPermissions());
+    c.onReturnHomeRequest = () {
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(c.startVoiceLoop());
     });
@@ -36,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     c.onOpenContactsRequest = null;
     c.onOpenSettingsRequest = null;
+    c.onReturnHomeRequest = null;
     c.removeListener(_onChange);
     super.dispose();
   }

@@ -30,6 +30,9 @@ enum Intent {
   /// «افتح الإعدادات» — شاشة الإعدادات والأذونات داخل التطبيق.
   openSettings,
 
+  /// «انهاء المكالمة».
+  endCall,
+
   /// أمر خارج النطاق الحالي (واتساب، تطبيقات، إعدادات...).
   unsupported,
 
@@ -81,6 +84,11 @@ class CommandParser {
     }
     if (text.contains('اعدادات')) {
       return const ParsedCommand(Intent.openSettings);
+    }
+    if (RegExp(
+      r'^(انهاء|انهي|اقفل|اغلق|خلص|افصل|وقف)( لي)? (المكالمه|مكالمه|الخط|الاتصال)$',
+    ).hasMatch(text)) {
+      return const ParsedCommand(Intent.endCall);
     }
 
     // «كمل» أولاً حتى تعمل أثناء قراءة القائمة.
@@ -209,4 +217,60 @@ int? parseChoiceNumber(String raw) {
     if (value != null) return value;
   }
   return null;
+}
+
+/// رد التأكيد: true لأيوه وصيغها، false للا والإلغاء، null لغير ذلك.
+bool? parseConfirmation(String raw) {
+  final text = normalizeArabic(
+    raw.replaceAll('ـ', '').replaceAll(RegExp(r'[؟?!.،,:;؛"]'), ' '),
+  );
+  if (text.isEmpty) return null;
+  if (isCancelWord(text)) return false;
+  const yes = {
+    'ايوه',
+    'اه',
+    'نعم',
+    'اتصل',
+    'كلم',
+    'تمام',
+    'ماشي',
+    'صح',
+    'موافق',
+    'يالا',
+    'يلا',
+    'اتصل بيه',
+    'اتصل به',
+    'كلمه',
+    'اوكي',
+  };
+  if (yes.contains(text)) return true;
+  final words = text.split(' ');
+  if (words.any((w) => const {'ايوه', 'نعم', 'تمام', 'ماشي'}.contains(w))) {
+    return true;
+  }
+  if (text.startsWith('اتصل') || text.startsWith('كلم')) return true;
+  return null;
+}
+
+/// كلمة إلغاء أثناء التأكيد أو اختيار الخط.
+bool isCancelWord(String raw) {
+  final text = normalizeArabic(
+    raw.replaceAll('ـ', '').replaceAll(RegExp(r'[؟?!.،,:;؛"]'), ' '),
+  );
+  const no = {
+    'لا',
+    'لأ',
+    'الغي',
+    'الغاء',
+    'الغيه',
+    'بلاش',
+    'مش عاوز',
+    'مش عايز',
+    'لا شكرا',
+    'وقف',
+    'خلاص',
+  };
+  return no.contains(text) ||
+      text.startsWith('الغي ') ||
+      text.startsWith('لا ');
 }

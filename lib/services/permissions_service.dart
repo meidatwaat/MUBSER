@@ -15,6 +15,13 @@ class PermissionsService {
   Future<PermissionStatus> requestMicrophone() =>
       Permission.microphone.request();
 
+  /// مجموعة الهاتف في أندرويد: إجراء المكالمات وحالة الهاتف
+  /// (لمعرفة الشرائح) والرد على المكالمات (لإنهائها) — كلها معلنة
+  /// في المانيفست وتُطلب معاً بهذا الإذن الواحد.
+  Future<PermissionStatus> phoneStatus() => Permission.phone.status;
+
+  Future<PermissionStatus> requestPhone() => Permission.phone.request();
+
   /// إعدادات التطبيق في النظام — الطريق الوحيد عند الرفض النهائي.
   Future<bool> openSettings() => openAppSettings();
 

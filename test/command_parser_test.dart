@@ -67,6 +67,22 @@ void main() {
             reason: text);
       }
     });
+    test('انهاء المكالمة وصيغ التأكيد', () {
+      for (final text in [
+        'انهاء المكالمة',
+        'إنهاء المكالمة',
+        'انهي المكالمة',
+        'اقفل المكالمة'
+      ]) {
+        expect(CommandParser.parse(text).intent, Intent.endCall, reason: text);
+      }
+      expect(parseConfirmation('أيوه'), isTrue);
+      expect(parseConfirmation('نعم'), isTrue);
+      expect(parseConfirmation('تمام'), isTrue);
+      expect(parseConfirmation('لا'), isFalse);
+      expect(parseConfirmation('الغي'), isFalse);
+      expect(parseConfirmation('أحمد'), isNull);
+    });
     test('اختيار بالرقم كلاماً ورقماً', () {
       expect(parseChoiceNumber('2'), 2);
       expect(parseChoiceNumber('٢'), 2);

@@ -61,6 +61,7 @@ class _MubserAppState extends State<MubserApp> with WidgetsBindingObserver {
       await [
         Permission.microphone,
         Permission.contacts,
+        Permission.phone,
       ].request();
     } catch (_) {
       // جهاز بلا مدير أذونات (مثلاً اختبار) — يكمل التطبيق بدونه

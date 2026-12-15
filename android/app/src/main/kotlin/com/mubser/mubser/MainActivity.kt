@@ -1,5 +1,10 @@
 package com.mubser.mubser
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
@@ -10,7 +15,11 @@ import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.telecom.PhoneAccount
 import android.telecom.TelecomManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -64,6 +73,16 @@ class MainActivity : FlutterActivity() {
                 }
                 "answerCall" -> result.success(answerCall())
                 "endCall" -> result.success(endCall())
+                "getCallLines" -> result.success(callLines())
+                "placeCallDirect" -> {
+                    val phone = call.argument<String>("phone") ?: ""
+                    result.success(placeCallDirect(phone, call.argument<String>("lineId")))
+                }
+                "isInCall" -> result.success(isInCall())
+                "bringToFront" -> {
+                    bringToFront()
+                    result.success(true)
+                }
                 "isAccessibilityEnabled" -> result.success(isAccessibilityEnabled())
                 "isNotificationAccessEnabled" -> result.success(isNotificationAccessEnabled())
                 "openAccessibilitySettings" -> {
@@ -266,6 +285,133 @@ class MainActivity : FlutterActivity() {
             telecom.endCall()
         } catch (e: Exception) {
             false
+        }
+    }
+
+    // ---------- الاتصال المباشر ----------
+
+    private fun hasPermission(name: String): Boolean =
+        checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
+
+    private fun telecom(): TelecomManager =
+        getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+
+    /// خطوط الشرائح القابلة للاتصال. getCallCapablePhoneAccounts
+    /// تحتاج READ_PHONE_STATE؛ لا نحتاج أرقام الهاتف نفسها.
+    private fun callHandles(): List<android.telecom.PhoneAccountHandle> {
+        if (!hasPermission(Manifest.permission.READ_PHONE_STATE)) return emptyList()
+        return try {
+            val tel = telecom()
+            val accounts = tel.callCapablePhoneAccounts.mapNotNull { handle ->
+                tel.getPhoneAccount(handle)?.let { handle to it }
+            }.filter { (_, account) ->
+                account.supportedUriSchemes.contains(PhoneAccount.SCHEME_TEL)
+            }
+            val sims = accounts.filter { (_, account) ->
+                account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)
+            }
+            (if (sims.isNotEmpty()) sims else accounts).map { it.first }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun lineId(handle: android.telecom.PhoneAccountHandle): String =
+        "${handle.componentName.flattenToString()}|${handle.id}"
+
+    private fun callLines(): List<Map<String, String>> {
+        val tel = telecom()
+        return callHandles().map { handle ->
+            mapOf(
+                "id" to lineId(handle),
+                "label" to (tel.getPhoneAccount(handle)?.label?.toString() ?: ""),
+            )
+        }
+    }
+
+    /// مكالمة مباشرة بلا شاشة اتصال: CALL_PHONE + الخط المختار إن وجد.
+    private fun placeCallDirect(phone: String, lineId: String?): Boolean {
+        if (phone.isBlank() || !hasPermission(Manifest.permission.CALL_PHONE)) {
+            return false
+        }
+        return try {
+            val extras = Bundle()
+            callHandles().firstOrNull { lineId(it) == lineId }?.let {
+                extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it)
+            }
+            telecom().placeCall(Uri.fromParts(PhoneAccount.SCHEME_TEL, phone, null), extras)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun isInCall(): Boolean {
+        if (!hasPermission(Manifest.permission.READ_PHONE_STATE)) return false
+        return try {
+            telecom().isInCall
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /// الرجوع لمُبصر بعد المكالمة. الفتح المباشر قد يحجبه أندرويد
+    /// من الخلفية عند بعض الشركات، فإشعار ملء الشاشة احتياطي ويُلغى
+    /// بعد ثوانٍ.
+    private fun bringToFront() {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+        } ?: return
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            // يكمل إشعار ملء الشاشة أدناه
+        }
+        try {
+            val manager =
+                getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "mubser_open"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        channelId,
+                        "فتح مُبصر",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ),
+                )
+            }
+            val pending = PendingIntent.getActivity(
+                this,
+                8,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, channelId)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            manager.notify(
+                8,
+                builder
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("مُبصر")
+                    .setContentText("انتهت المكالمة، اضغط لفتح مُبصر")
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(pending)
+                    .setFullScreenIntent(pending, true)
+                    .build(),
+            )
+            Handler(Looper.getMainLooper()).postDelayed({ manager.cancel(8) }, 4000L)
+        } catch (e: Exception) {
+            // الفتح المباشر أعلاه يبقى الطريق الأساسي
         }
     }
 

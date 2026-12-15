@@ -25,6 +25,8 @@ class _FakePermissions extends PermissionsService {
   }
 
   @override
+  Future<PermissionStatus> phoneStatus() async => PermissionStatus.granted;
+  @override
   Future<bool> accessibilityEnabled() async => false;
   @override
   Future<bool> openSettings() async {
@@ -59,6 +61,7 @@ void main() {
     expect(find.text('الإعدادات والأذونات'), findsOneWidget);
     expect(find.text('جهات الاتصال'), findsOneWidget);
     expect(find.text('الميكروفون'), findsOneWidget);
+    expect(find.text('إجراء المكالمات'), findsOneWidget);
     expect(find.text('اسمح الآن'), findsOneWidget);
     // الميكروفون مرفوض نهائياً: الزر يفتح إعدادات النظام لا النافذة.
     expect(find.text('افتح إعدادات التطبيق'), findsOneWidget);

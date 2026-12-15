@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../l10n/strings.dart';
 import 'command_parser.dart';
@@ -20,7 +21,9 @@ class AppController extends ChangeNotifier {
   final ContactsService contacts;
   final UpdateService updateService;
   final PermissionsService permissions;
-  final Future<bool> Function(String phone) _makeCall;
+  final PhoneService phone;
+  final Duration _callPollInterval;
+  final Duration _callStartTimeout;
   final Future<void> Function() _closeApp;
 
   /// تطلبه الشاشة الرئيسية لفتح قائمة الاتصال من أمر صوتي.
@@ -29,16 +32,23 @@ class AppController extends ChangeNotifier {
   /// تطلبه الشاشة الرئيسية لفتح الإعدادات والأذونات من أمر صوتي.
   void Function()? onOpenSettingsRequest;
 
+  /// تطلبها الشاشة الرئيسية للرجوع لها بعد انتهاء مكالمة.
+  void Function()? onReturnHomeRequest;
+
   AppController({
     required this.voice,
     required this.contacts,
     UpdateService? updateService,
     PermissionsService? permissions,
-    Future<bool> Function(String phone)? makeCall,
+    PhoneService? phone,
+    Duration callPollInterval = const Duration(seconds: 1),
+    Duration callStartTimeout = const Duration(seconds: 20),
     Future<void> Function()? closeApp,
   })  : updateService = updateService ?? UpdateService(),
         permissions = permissions ?? PermissionsService(),
-        _makeCall = makeCall ?? PhoneService.makeCall,
+        phone = phone ?? PhoneService(),
+        _callPollInterval = callPollInterval,
+        _callStartTimeout = callStartTimeout,
         _closeApp = closeApp ?? SystemNavigator.pop;
 
   Strings get s => const Strings();
@@ -62,6 +72,13 @@ class AppController extends ChangeNotifier {
   bool _awaitingName = false;
   List<VoiceContact> _pendingChoices = [];
   int? _nextReadOffset;
+
+  /// شخص اختير وينتظر تأكيد «أتصل بـ...؟» — لا اتصال قبل التأكيد.
+  VoiceContact? _pendingConfirmation;
+
+  /// تأكيد تم وعندنا أكثر من خط: ننتظر اختيار الخط.
+  ({VoiceContact contact, List<CallLine> lines})? _pendingLineChoice;
+  bool _monitoringCall = false;
 
   /// نسخة أحدث مؤكدة منشورة، أو null. زر التحديث لا يُرسم أصلاً
   /// ما دامت null: قبل الفحص، وإن كان البرنامج محدثاً، وبلا إنترنت.
@@ -270,6 +287,18 @@ class AppController extends ChangeNotifier {
 
   Future<void> handleCommand(String text) async {
     final cmd = CommandParser.parse(text);
+    // التأكيد واختيار الخط لهما الأسبقية على أي كلام آخر،
+    // إلا إقفال التطبيق أو إنهاء مكالمة.
+    if (cmd.intent != Intent.closeApp && cmd.intent != Intent.endCall) {
+      if (_pendingLineChoice != null) {
+        await _answerLineChoice(text);
+        return;
+      }
+      if (_pendingConfirmation != null) {
+        await _answerConfirmation(text);
+        return;
+      }
+    }
     switch (cmd.intent) {
       case Intent.continueReading:
         _awaitingName = false;
@@ -299,6 +328,8 @@ class AppController extends ChangeNotifier {
         _awaitingName = false;
         await searchAndCall(cmd.arg ?? text);
       case Intent.closeApp:
+        _pendingConfirmation = null;
+        _pendingLineChoice = null;
         await speak(s.closingApp);
         _voiceLoopDesired = false;
         voiceLoopRunning = false;
@@ -313,6 +344,10 @@ class AppController extends ChangeNotifier {
         voiceLoopRunning = false;
         notifyListeners();
         onOpenSettingsRequest?.call();
+      case Intent.endCall:
+        _pendingConfirmation = null;
+        _pendingLineChoice = null;
+        await _endCall();
       case Intent.unsupported:
         await speak(s.contactsOnly);
       case Intent.unknown:
@@ -358,12 +393,140 @@ class AppController extends ChangeNotifier {
     await speak(buf.toString());
   }
 
+  /// اختيار شخص من أي طريق لا يتصل فوراً: تأكيد صوتي أولاً.
   Future<void> callContact(VoiceContact contact) async {
     _pendingChoices = [];
-    await speak('${s.calling}${contact.name}');
-    if (!await _makeCall(contact.phone)) {
-      await speak(s.callFailed);
+    _pendingLineChoice = null;
+    _pendingConfirmation = contact;
+    await speak('${s.confirmCall}${contact.name}${s.confirmCallHint}');
+  }
+
+  Future<void> _answerConfirmation(String text) async {
+    final contact = _pendingConfirmation!;
+    final answer = parseConfirmation(text);
+    if (answer == null) {
+      await speak(s.sayYesOrNo);
+      return;
     }
+    _pendingConfirmation = null;
+    if (!answer) {
+      await speak(s.callCancelled);
+      return;
+    }
+    await _callConfirmed(contact);
+  }
+
+  /// بعد التأكيد: إذن المكالمات، ثم خط واحد يتصل فوراً،
+  /// وأكثر من خط يسأل المستخدم يختار.
+  Future<void> _callConfirmed(VoiceContact contact) async {
+    var status = await permissions.phoneStatus();
+    if (!status.isGranted) status = await permissions.requestPhone();
+    if (!status.isGranted) {
+      await speak(s.callPermissionNeeded);
+      return;
+    }
+    final lines = await phone.callLines();
+    if (lines.length <= 1) {
+      await _placeCall(contact, lines.isEmpty ? null : lines.first);
+      return;
+    }
+    _pendingLineChoice = (contact: contact, lines: lines);
+    const ordinals = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
+    final buf = StringBuffer(s.chooseLine);
+    for (var i = 0; i < lines.length; i++) {
+      final ordinal = i < ordinals.length ? ordinals[i] : '${i + 1}';
+      final label = lines[i].label.isEmpty ? '' : ' ${lines[i].label}';
+      buf.write('الخط $ordinal$label. ');
+    }
+    buf.write(s.sayLineNumber);
+    await speak(buf.toString());
+  }
+
+  Future<void> _answerLineChoice(String text) async {
+    final pending = _pendingLineChoice!;
+    if (isCancelWord(text)) {
+      _pendingLineChoice = null;
+      await speak(s.callCancelled);
+      return;
+    }
+    CallLine? line;
+    final number = parseChoiceNumber(text);
+    if (number != null && number >= 1 && number <= pending.lines.length) {
+      line = pending.lines[number - 1];
+    } else {
+      // اسم الشركة كما ظهر في الخط، إن كان واضحاً في الكلام.
+      final heard = normalizeArabic(text);
+      final byLabel = pending.lines
+          .where((l) =>
+              l.label.isNotEmpty && heard.contains(normalizeArabic(l.label)))
+          .toList();
+      if (byLabel.length == 1) line = byLabel.first;
+    }
+    if (line == null) {
+      await speak(s.sayLineNumber);
+      return;
+    }
+    _pendingLineChoice = null;
+    await _placeCall(pending.contact, line);
+  }
+
+  Future<void> _placeCall(VoiceContact contact, CallLine? line) async {
+    await speak('${s.calling}${contact.name}');
+    if (!await phone.placeCall(contact.phone, line: line)) {
+      // بلا فتح شاشة اتصال وادعاء نجاح.
+      await speak(s.callFailed);
+      return;
+    }
+    // شاشة المكالمة في المقدمة والميكروفون مع المكالمة: نوقف
+    // الاستماع ونراقب انتهاءها، ثم نرجع للرئيسية ونستأنف الكلام.
+    voiceLoopRunning = false;
+    notifyListeners();
+    unawaited(_monitorCallEnd());
+  }
+
+  /// مراقبة مكالمة بدأناها: أول ما تنتهي بأي طريقة نرجع لمُبصر
+  /// الرئيسي ونقول إننا جاهزون ونستأنف الاستماع.
+  Future<void> _monitorCallEnd() async {
+    if (_monitoringCall) return;
+    _monitoringCall = true;
+    try {
+      var sawCall = false;
+      // بلا حد لمدة المكالمة نفسها؛ الحد لبدئها فقط.
+      final startDeadline = DateTime.now().add(_callStartTimeout);
+      while (true) {
+        await Future<void>.delayed(_callPollInterval);
+        if (await phone.isInCall()) {
+          sawCall = true;
+          continue;
+        }
+        if (sawCall) break;
+        if (DateTime.now().isAfter(startDeadline)) break;
+      }
+      await phone.bringToFront();
+      onReturnHomeRequest?.call();
+      if (sawCall) await speak(s.callEnded);
+      if (_voiceLoopDesired && !voiceLoopRunning) {
+        unawaited(startVoiceLoop(greet: false));
+      }
+    } finally {
+      _monitoringCall = false;
+    }
+  }
+
+  /// «انهاء المكالمة» والتطبيق يسمع. أثناء مكالمة شغالة الميكروفون
+  /// والتعرف على الكلام مع المكالمة نفسها في أندرويد العادي، فالأمر
+  /// لا يُسمع من داخل المكالمة؛ المراقبة أعلاه ترجع بنا بعد الإقفال.
+  Future<void> _endCall() async {
+    if (!await phone.isInCall()) {
+      await speak(s.noCallToEnd);
+      return;
+    }
+    if (!await phone.endCall()) {
+      await speak(s.endCallFailed);
+      return;
+    }
+    onReturnHomeRequest?.call();
+    await speak(s.callEnded);
   }
 
   /// اختيار من النتائج/القائمة المقروءة بالرقم أو الاسم.

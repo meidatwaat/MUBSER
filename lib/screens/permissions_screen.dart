@@ -22,6 +22,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 
   PermissionStatus? _contacts;
   PermissionStatus? _microphone;
+  PermissionStatus? _phone;
   bool? _canInstall;
   bool? _accessibility;
   bool _busy = false;
@@ -48,6 +49,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     try {
       final contacts = await c.permissions.contactsStatus();
       final microphone = await c.permissions.microphoneStatus();
+      final phone = await c.permissions.phoneStatus();
       final canInstall = await c.updateService.canInstallPackages();
       final accessibility = await c.permissions.accessibilityEnabled();
       if (contacts.isGranted) await c.refreshContacts();
@@ -55,6 +57,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       setState(() {
         _contacts = contacts;
         _microphone = microphone;
+        _phone = phone;
         _canInstall = canInstall;
         _accessibility = accessibility;
       });
@@ -200,6 +203,17 @@ class _PermissionsScreenState extends State<PermissionsScreen>
               onPressed: () => _requestOrSettings(
                 _microphone,
                 c.permissions.requestMicrophone,
+              ),
+            ),
+            _row(
+              icon: Icons.call,
+              title: s.phonePermission,
+              why: s.phonePermissionWhy,
+              granted: _phone?.isGranted ?? false,
+              buttonLabel: _labelFor(_phone),
+              onPressed: () => _requestOrSettings(
+                _phone,
+                c.permissions.requestPhone,
               ),
             ),
             _row(

@@ -1,7 +1,7 @@
 name: mubser
 description: "مُبصر (MUBSER) — البحث في جهات الاتصال بالصوت والاتصال بشخص من القائمة فقط"
 publish_to: 'none'
-version: 1.0.7+8
+version: 1.0.8+9
 
 environment:
   sdk: ^3.5.4

@@ -29,6 +29,17 @@ class Strings {
   String get noContacts => 'لا توجد جهات اتصال';
   String get calling => 'أتصل بـ ';
   String get callFailed => 'لم أستطع بدء المكالمة';
+  String get confirmCall => 'أتصل بـ ';
+  String get confirmCallHint => '؟ قل أيوه للاتصال، أو لا للإلغاء';
+  String get callCancelled => 'تمام، لغيت الاتصال';
+  String get sayYesOrNo => 'قل أيوه للاتصال، أو لا للإلغاء';
+  String get callPermissionNeeded =>
+      'إذن إجراء المكالمات مش متاح. اضغط أيقونة الإعدادات واسمح بإجراء المكالمات.';
+  String get chooseLine => 'عندك أكثر من خط. ';
+  String get sayLineNumber => 'قل الأول أو الثاني';
+  String get callEnded => 'انتهت المكالمة، أنا جاهز';
+  String get noCallToEnd => 'مفيش مكالمة شغالة أنهيها';
+  String get endCallFailed => 'لم أستطع إنهاء المكالمة';
   String get sayNumberOrName => 'قل الرقم أو الاسم';
   String get openedContacts => 'فتحت قائمة الاتصال';
   String get foundPerson => 'وجدت الشخص ';
@@ -44,6 +55,9 @@ class Strings {
   String get contactsPermissionWhy => 'للبحث عن الأشخاص والاتصال بهم';
   String get microphonePermission => 'الميكروفون';
   String get microphonePermissionWhy => 'لسماع اسم الشخص';
+  String get phonePermission => 'إجراء المكالمات';
+  String get phonePermissionWhy =>
+      'للاتصال مباشرة بلا شاشة اتصال، ومعرفة الخطوط عند وجود خطين، وإنهاء المكالمة بالصوت';
   String get installPermission => 'تثبيت التحديثات';
   String get installPermissionWhy => 'للسماح بتثبيت نسخ مُبصر الجديدة';
   String get permissionGranted => 'مسموح';

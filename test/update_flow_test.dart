@@ -88,7 +88,6 @@ void main() {
         voice: v,
         contacts: ContactsService()..seedForTest(const []),
         updateService: update,
-        makeCall: (_) async => true,
       );
 
   setUp(() {
